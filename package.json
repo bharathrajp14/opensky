@@ -103,6 +103,7 @@
             "whisper-server.exe",
             "whisper-server-compat.exe",
             "ggml-base-q5_1.bin",
+            "ggml-small-q5_1.bin",
             "LICENSE"
           ]
         },

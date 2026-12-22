@@ -3,7 +3,7 @@
 const fs = require("node:fs");
 const { join } = require("node:path");
 const { setTimeout: delay } = require("node:timers/promises");
-const { model, modelDigest } = require("../app/whisper");
+const { weights } = require("../app/whisper");
 const { compile, folder, digest, os, platform } = require("./native-build");
 
 const source = {
@@ -11,12 +11,8 @@ const source = {
   // v1.9.6
   commit: "96ec4d9823e9d0211944172da35f9f29134af990",
 };
-const weights = {
-  url:
-    "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/" +
-    model,
-  sha256: modelDigest,
-};
+const modelRoot =
+  "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/";
 const builds =
   platform === "win32"
     ? {
@@ -33,13 +29,13 @@ const builds =
       }
     : { "whisper-server": [] };
 
-async function requestModel() {
+async function requestModel(model) {
   // Shared build runners can hit the model host's rate limit. Never shorten
   // a requested wait to fit the build budget or switch to another source.
   const backoff = [15_000, 45_000];
   let remaining = 120_000;
   for (let attempt = 0; ; attempt++) {
-    const res = await fetch(weights.url);
+    const res = await fetch(modelRoot + model);
     if (res.ok) return res;
     await res.body?.cancel().catch(() => {});
     const error = Error("Model download returned " + res.status + ".");
@@ -58,14 +54,13 @@ async function requestModel() {
   }
 }
 
-async function download(output) {
+async function download(output, model, sha256) {
   const file = join(output, model);
-  if (fs.existsSync(file) && digest(fs.readFileSync(file)) === weights.sha256)
-    return;
+  if (fs.existsSync(file) && digest(fs.readFileSync(file)) === sha256) return;
   console.log("Downloading " + model);
-  const res = await requestModel();
+  const res = await requestModel(model);
   const data = Buffer.from(await res.arrayBuffer());
-  if (digest(data) !== weights.sha256)
+  if (digest(data) !== sha256)
     throw Error("The downloaded model does not match its checksum.");
   fs.writeFileSync(file, data);
 }
@@ -78,7 +73,8 @@ async function main() {
     return;
   }
   const output = folder("whisper");
-  await download(output);
+  for (const [model, sha256] of Object.entries(weights(platform)))
+    await download(output, model, sha256);
   compile({
     name: "Speech recognition",
     source,

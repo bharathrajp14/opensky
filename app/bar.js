@@ -490,8 +490,11 @@ function typeInstead(e) {
   if (paused) show("idle");
   // After a pause the microphone can still be on.
   if (!paused || voice) {
+    const followUp =
+      mode === "listening" && !busy && $("sheet").dataset.kind === "reply";
     reset();
-    sky.send("stop");
+    if (followUp) sky.send("stop", "follow-up");
+    else sky.send("stop");
   }
   input.value += e.key;
   refresh();

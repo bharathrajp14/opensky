@@ -245,6 +245,8 @@ Opensky doesn’t have an AI of its own. You choose one, and you can change it w
 
 **Follow-up questions.** With an API key, ChatGPT or your own server, Opensky remembers the conversation while the connection is open. With a key or your own server, that’s the last four questions and answers. If you ask in English about something it just said, it can answer from memory without another picture of your screen.
 
+With the local vision model or your own server, type a follow-up while a spoken request’s answer is visible. The first letter ends listening and sharing. Recent messages stay in memory for 90 seconds of inactivity. Short questions like “Why?” and “Tell me more” use that conversation without a new picture or desktop tools. A question about what’s on screen gets a fresh view. Stop or hiding the bar ends the session.
+
 **From before 0.9.** If someone connected Ollama, MonstarX Studio or MiniCPM Live in 0.8, it keeps working. New connections to Ollama and Studio go through **Connect your own server**. MiniCPM Live can’t be chosen any more.
 
 ### Rules
@@ -414,6 +416,12 @@ On a Mac and on Windows, voice works as soon as you install Opensky. A speech pr
 **Why it feels quick.** Opensky starts turning your words into text during the short pause at the end of your sentence. If you keep talking, it throws that away and waits. A built-in command such as “Scroll down” can run in [about a quarter of a second](docs/fast-voice.md).
 
 **When it thinks you’re done.** A whole local shortcut such as “Scroll down” can run after 0.26 seconds of quiet. For longer requests Opensky gives you 1.2 seconds to find the next word. If the AI gets a voice clip directly, Opensky waits 1.2 seconds, or 0.9 seconds with ChatGPT’s **Fast** mode.
+
+**Quiet speech.** Local transcription tracks the background level between sentences so it can hear softer words in a quiet room. Spoken approvals keep their own fixed threshold.
+
+**Tanglish.** Choose **Settings → Voice → Language → Tanglish** for mixed Tamil and English. For local dictation, focus the field and say “Type” or “டைப்” followed by the words. “Type நான் file open பண்றேன்” gives “naan file open pannuren”. Opensky keeps English words and the punctuation recognized after “Type”. Text you enter by hand keeps its original script. Spellings and speech recognition can vary, so check the field before sending. “Browser open pannunga” and “keela scroll pannunga” work as whole shortcuts.
+
+On Windows this build includes a second multilingual Whisper model (Small Q5, about 190 MB) for Tanglish. Only one model runs at a time. In Tanglish, local recognition waits for 0.6 seconds of quiet before starting, skips partial previews and allows the usual 1.2 seconds for longer requests. If automatic detection picks a language outside English and Tamil, it tries Tamil once on the same local server within the original timeout. Choose **Automatic** to return to the usual voice settings. Run [the Windows audio check](scripts/check-tanglish.js) with `node scripts/check-tanglish.js` to replay three synthetic examples without using the microphone or sending input.
 
 **Stopping by voice.** When Whisper turns your speech into text locally, say “Stop” or “Stop listening” on its own. Opensky waits for the end of the sentence so you can still say “Stop the video”. During a spoken approval, “Stop” declines that action. Press **Stop** to end the session immediately, including when the AI hears you directly or speech recognition misses a word.
 
@@ -911,6 +919,8 @@ Settings open inside the bar, one page at a time. If you move the bar to a short
 ## Menus, shortcut and login
 
 Opensky lives where you’d look for it: in the menu bar and the Dock on a Mac, or in the tray and the taskbar on Windows. The menu says what’s going on and has the few things people open it for. If something needs you, that comes first.
+
+On Windows, choose **Settings → Show Opensky in → Both** to keep the taskbar button and the tray icon available while the bar is hidden. Click either to bring back the bar. If you quit Opensky, open it again from Start.
 
 The shortcut is Ctrl + Space. If that isn’t free, Opensky tries Alt + Space and then Ctrl + Alt + Space. On GNOME with Wayland, Hyprland, niri and Sway, people set the shortcut [in their desktop](docs/linux.md).
 

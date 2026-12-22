@@ -255,6 +255,20 @@ app
         "The Mac Dock icon survives startup, switching and a new window",
       );
     }
+    if (process.platform === "win32") {
+      const taskbar = () =>
+        BrowserWindow.getAllWindows().find(
+          (window) => window.getTitle() === "Opensky" && window.isMinimized(),
+        );
+      await run('sky.invoke("set", "show", "bar")');
+      assert(!taskbar());
+      await run('sky.invoke("set", "show", "both")');
+      await until(taskbar, "Opensky on the taskbar");
+      bar.hide();
+      taskbar().restore();
+      await until(() => bar.isVisible() && taskbar(), "restore the hidden bar");
+      console.log("The Windows taskbar brings back the hidden bar");
+    }
     // Settings, one page at a time. The whole row is the control.
     const open = async (page) => {
       await run(`openSettings("${page}")`);
@@ -1262,9 +1276,28 @@ app
             };
             secondLaunch([], false);
             assert(bar.isFocused());
-            assert(await run('sky.invoke("voice")'));
+            const LocalVision = require("../app/local-vision");
+            const voiceReady = LocalVision.prototype.voiceReady;
+            let client;
+            try {
+              LocalVision.prototype.voiceReady = function () {
+                client = this;
+                return voiceReady.call(this);
+              };
+              assert(await run('sky.invoke("voice")'));
+            } finally {
+              LocalVision.prototype.voiceReady = voiceReady;
+            }
             assert(target.isFocused(), "Voice did not return to the target");
+            client.answer("Which is quicker?", "The train.");
+            await run('sky.send("stop", "follow-up")');
+            await prefs();
+            assert.equal(client.history.at(-1)?.content, "The train.");
+            assert(!client.closed);
             await run('sky.send("stop")');
+            await prefs();
+            assert(client.closed);
+            assert.deepEqual(client.history, []);
 
             // Simulate a failed first handoff and different OS fallback targets.
             bar.blur = () => {};

@@ -51,6 +51,11 @@ test("only explicit follow-ups with history take the conversation path", () => {
     "Do you remember what we discussed?",
     "Why did you misunderstand me?",
     "That’s not what I meant.",
+    "Why?",
+    "Can you explain that?",
+    "Tell me more.",
+    "What do you mean by that?",
+    "Give me an example.",
     question,
   ]) {
     assert.equal(conversation(text, [], ""), undefined);
@@ -61,6 +66,10 @@ test("only explicit follow-ups with history take the conversation path", () => {
   }
   for (const text of [
     "Which one?",
+    "Why is this happening?",
+    "Tell me more about this chart.",
+    "Explain that and click OK.",
+    "Give me an example. Open the browser.",
     "Where is the ferry?",
     "What did I say about this screen?",
     "No, I meant the second button.",
@@ -70,6 +79,43 @@ test("only explicit follow-ups with history take the conversation path", () => {
     "No, I meant the error on the left.",
   ])
     assert.equal(conversation(text, prior, ""), undefined, text);
+});
+
+test("short follow-ups use the same conversation until a new screen question", async () => {
+  const requests = [];
+  const f = setup(CustomGateway, async (_, options) => {
+    requests.push(JSON.parse(options.body));
+    return reply({
+      content: ["The train.", "Fewer stops.", "Two stops.", "Routes."][
+        requests.length - 1
+      ],
+    });
+  });
+  await f.client.ask("Which route is quicker?");
+  await f.client.ask("Why?");
+  await f.client.ask("Tell me more");
+  assert.deepEqual(f.errors, []);
+  assert.equal(f.frames.length, 1);
+  assert.equal(f.hints.length, 1);
+  for (const turn of requests.slice(1)) {
+    assert.equal("tools" in turn, false);
+    assert.doesNotMatch(JSON.stringify(turn), /image_url|Unrelated banner/);
+  }
+  assert.deepEqual(
+    requests[2].messages.slice(1).map((m) => m.content),
+    [
+      "Which route is quicker?",
+      "The train.",
+      "Why?",
+      "Fewer stops.",
+      "Tell me more",
+    ],
+  );
+  await f.client.ask("What is on screen now?");
+  assert.equal(f.frames.length, 2);
+  assert.equal(requests[3].tools[0].function.name, "desktop");
+  f.client.close();
+  assert.deepEqual(f.client.history, []);
 });
 
 test("a spoken correction uses the last exchange, then a visual request gets a fresh observation", async () => {

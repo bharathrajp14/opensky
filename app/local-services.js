@@ -212,8 +212,10 @@ async function discover(provider, request = fetch, checkSpeech = true) {
   };
 }
 // Short utterances in these scripts are prone to homophones and romanization.
-// Use nouns only. An echoed hint must never be an executable command.
+// Use standalone vocabulary without commands. Reject echoed hints.
 const vocabulary = {
+  "ta-Latn":
+    "Tanglish, Tamil, English, தமிழ், vanakkam, naan, pannuren, pannunga, file, browser, message.",
   ar: "الحاسوب، الآلة الحاسبة، المتصفح، البريد، الإعدادات، التقويم.",
   hi: "डेस्कटॉप, कैलकुलेटर, ब्राउज़र, ईमेल, सेटिंग्स, कैलेंडर।",
   ja: "デスクトップ、電卓、ブラウザ、メール、設定、カレンダー。",
@@ -240,18 +242,29 @@ async function transcribe(wav, request, signal, language, tr) {
   const url = server
     ? await ready("whisper", request, signal)
     : endpoint("whisper");
+  const mixed = language === "ta-Latn";
+  const bytes = Buffer.from(wav.split(",")[1], "base64");
   const form = new FormData();
-  form.append(
-    "file",
-    new Blob([Buffer.from(wav.split(",")[1], "base64")], { type: "audio/wav" }),
-    "command.wav",
-  );
-  form.append("response_format", "json");
+  form.append("file", new Blob([bytes], { type: "audio/wav" }), "command.wav");
+  form.append("response_format", mixed ? "verbose_json" : "json");
   form.append("temperature", "0");
-  form.append("language", token);
+  form.append("language", mixed ? "auto" : token);
   form.append("translate", "false");
-  const hint = vocabulary[token];
+  const hint = vocabulary[mixed ? language : token];
   if (hint) form.append("prompt", hint);
+  if (mixed) {
+    // Keep English available for short commands. Only re-decode in Tamil
+    // when automatic detection chose a language outside the selected pair.
+    form.append("no_language_probabilities", "true");
+    form.append("temperature_inc", "0");
+    if (server && bytes.length >= 44) {
+      // Our mono PCM16 WAV has 50 encoder frames per second. Leave context
+      // around short clips without paying for a full 30 s on the CPU.
+      const seconds = (bytes.length - 44) / (2 * bytes.readUInt32LE(24));
+      const frames = Math.max(384, Math.ceil(seconds * 50) + 128);
+      if (frames < 1500) form.append("audio_ctx", String(frames));
+    }
+  }
   const requestSignal = AbortSignal.any([
     signal,
     AbortSignal.timeout(whisperTimeout),
@@ -264,31 +277,50 @@ async function transcribe(wav, request, signal, language, tr) {
       "Local Whisper took more than {seconds} seconds. Try a shorter command or a smaller Whisper model.",
       tr,
     );
-  const res = await request(url + "/inference", {
-    method: "POST",
-    body: form,
-    redirect: "error",
-    signal: requestSignal,
-  }).catch((error) => {
-    if (error.message === "fetch failed")
-      throw Error(
-        server
-          ? "Voice stopped unexpectedly. Try again."
-          : "Local Whisper disconnected. Restart whisper-server and try again.",
-      );
-    throw timeout(error);
-  });
-  if (requestSignal.aborted) throw timeout(requestSignal.reason);
-  if (!res.ok)
-    throw Error("Local speech recognition failed. Check whisper-server.");
-  const data = await res.json().catch((error) => {
-    if (requestSignal.aborted || error?.name === "TimeoutError")
-      throw timeout(requestSignal.reason ?? error);
-    throw Error("Local speech recognition failed. Check whisper-server.");
-  });
-  if (requestSignal.aborted) throw timeout(requestSignal.reason);
+  async function decode() {
+    const res = await request(url + "/inference", {
+      method: "POST",
+      body: form,
+      redirect: "error",
+      signal: requestSignal,
+    }).catch((error) => {
+      if (error.message === "fetch failed")
+        throw Error(
+          server
+            ? "Voice stopped unexpectedly. Try again."
+            : "Local Whisper disconnected. Restart whisper-server and try again.",
+        );
+      throw timeout(error);
+    });
+    if (requestSignal.aborted) throw timeout(requestSignal.reason);
+    if (!res.ok)
+      throw Error("Local speech recognition failed. Check whisper-server.");
+    const data = await res.json().catch((error) => {
+      if (requestSignal.aborted || error?.name === "TimeoutError")
+        throw timeout(requestSignal.reason ?? error);
+      throw Error("Local speech recognition failed. Check whisper-server.");
+    });
+    if (requestSignal.aborted) throw timeout(requestSignal.reason);
+    return data;
+  }
+  let data = await decode();
+  if (
+    mixed &&
+    data?.language &&
+    !/^(?:en|english|ta|tamil)$/i.test(data.language)
+  ) {
+    requestSignal.throwIfAborted();
+    form.set("language", token);
+    data = await decode();
+  }
   const text = data?.text;
   if (typeof text !== "string") throw Error("Missing local transcript.");
+  if (
+    mixed &&
+    (/\uFFFD|(.{2,64})\1{4}/u.test(text.replace(/\s+/gu, " ")) ||
+      /(?=\p{L})[^\p{Script=Tamil}\p{Script=Latin}]/u.test(text))
+  )
+    return "";
   const trimmed = cleanTranscript(text, language);
   if (hint && hint.replace(/[.。]+$/u, "") === trimmed) return "";
   return /^(?:\[.*\]|\(.*\)|♪.*|you|thank you|thanks for watching)$/i.test(

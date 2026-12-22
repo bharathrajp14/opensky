@@ -513,6 +513,35 @@
     "working": "செயல்படுகிறது",
     "done": "முடிந்தது"
   },
+  "ta-Latn": {
+    "down": [
+      "keela scroll pannunga",
+      "keezha scroll pannunga",
+      "கீழே scroll பண்ணுங்க",
+      "scroll down pannunga",
+      "கீழே ஸ்க்ரோல் பண்ணுங்க"
+    ],
+    "up": [
+      "mela scroll pannunga",
+      "மேலே scroll பண்ணுங்க",
+      "scroll up pannunga",
+      "மேலே ஸ்க்ரோல் பண்ணுங்க"
+    ],
+    "calculator": [
+      "calculator open pannunga",
+      "calculator open பண்ணுங்க",
+      "கால்குலேட்டர் ஓபன் பண்ணுங்க"
+    ],
+    "browser": [
+      "browser open pannunga",
+      "browser open பண்ணுங்க",
+      "பிரவுசர் ஓபன் பண்ணுங்க",
+      "பிரௌசர் ஓபன் பண்ணுங்க"
+    ],
+    "listening": "Kekkuren",
+    "working": "Pannittu irukken",
+    "done": "Mudinjadhu"
+  },
   "te": {
     "down": "కిందికి స్క్రోల్ చేయి",
     "up": "పైకి స్క్రోల్ చేయి",

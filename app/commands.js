@@ -1,5 +1,6 @@
 const { quickCommand, withoutTrailingPunctuation } = require("./languages");
 const { shortcut } = require("./shortcuts");
+const { tanglish } = require("./tanglish");
 const { windowsApps } = require("./windows-apps");
 const folders = ["desktop", "downloads", "documents", "pictures", "videos"];
 const programs = {
@@ -145,6 +146,13 @@ function spoken(input) {
 }
 function cleanTranscript(input, language) {
   const line = input.trim();
+  // Sentence punctuation belongs to a dictated field. Keep typed commands
+  // outside this conversion, including explicit Tamil entered by hand.
+  if (language === "ta-Latn") {
+    const dictation = /^(?:type|டைப்)[,:]?\s+([\s\S]+)$/i.exec(line);
+    if (dictation) return "type " + tanglish(dictation[1]);
+  }
+  if (/^type +\S/i.test(line) && /[!?]$/.test(line)) return line;
   // A literal period can be the key in an otherwise complete shortcut.
   if (/[+\s]\.$/.test(line)) {
     const step = local(line, language);

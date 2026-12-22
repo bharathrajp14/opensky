@@ -17,9 +17,10 @@ const otherCodes = `ab ace ak ast awa az-Arab bal ban bem bho bm brx ckb co cv
  doi dyo dv dz ee eo ff fil fon fy ga gd gom gsw hil hmn ig ilo jv kab kam kg
  ki kok kr ks ku ky lg lu lua luo mai mni mos nd nds new nso ny om or os pcm
  raj rn rw sat sc scn se sg ss st syr ti tn ts ug ve wal wo xh yue za zgh zu
- zh-Hans zh-Hant pt-BR pt-PT sr-Latn pa-Arab nb`.split(/\s+/);
+ zh-Hans zh-Hant pt-BR pt-PT sr-Latn pa-Arab ta-Latn nb`.split(/\s+/);
 
 const writingSystems = {
+  "ta-Latn": "Tanglish (Tamil + English)",
   "zh-Hans": "Simplified Chinese",
   "zh-Hant": "Traditional Chinese",
   "sr-Latn": "Serbian (Latin)",
@@ -47,13 +48,15 @@ function whisperLanguage(value) {
 function languageInstructions(value) {
   const id = languageCode(value);
   const rule =
-    id === "auto"
-      ? "Reply in the language of the latest spoken or typed request, regardless of the screen language."
-      : "Expect spoken and typed requests in " +
-        name(id) +
-        " and reply in " +
-        name(id) +
-        ".";
+    id === "ta-Latn"
+      ? "Understand Tanglish (Tamil + English), including both languages in one sentence. Reply in English for English requests. For mixed speech, reply and dictate in natural Tanglish using Latin letters. Keep English words as spoken and romanize Tamil without translating it."
+      : id === "auto"
+        ? "Reply in the language of the latest spoken or typed request, regardless of the screen language."
+        : "Expect spoken and typed requests in " +
+          name(id) +
+          " and reply in " +
+          name(id) +
+          ".";
   return (
     rule +
     " Honor explicit language requests. Preserve literal text, names and UI labels. Keep tool names, parameters, app IDs and shortcut keys unchanged."
@@ -68,6 +71,7 @@ function phraseId(id) {
 // Whisper uses zh for both scripts. Share only the exact shortcuts and
 // keep the selected script for examples, status text and model replies.
 function shortcutLanguage(id) {
+  if (id === "ta-Latn") return "ta";
   return id === "zh-Hant" ? "zh" : phraseId(id);
 }
 function withoutTrailingPunctuation(text) {
@@ -109,7 +113,11 @@ for (const [code, row] of Object.entries(phrases)) {
   }
 }
 function quickCommand(text, language) {
-  const hit = shortcuts.get(normalize(text));
+  // Whisper sometimes inserts a comma before the Tamil polite ending.
+  const key = normalize(text);
+  const hit = shortcuts.get(
+    language === "ta-Latn" ? key.replace(/, (?=pannunga$|பண்ணுங்க$)/u, " ") : key,
+  );
   if (!hit) return;
   const id = languageCode(language);
   if (
@@ -127,10 +135,13 @@ function languageCatalog() {
   catalog ??= [...supported]
     .map((id) => {
       const label = name(id);
-      const native = new Intl.DisplayNames(id, {
-        type: "language",
-        fallback: "none",
-      }).of(id);
+      const native =
+        id === "ta-Latn"
+          ? "Tanglish"
+          : new Intl.DisplayNames(id, {
+              type: "language",
+              fallback: "none",
+            }).of(id);
       const row = phrases[phraseId(id)];
       const examples =
         row &&

@@ -559,6 +559,25 @@ test("other Whisper commands go to ChatGPT as text with a fresh frame, even on a
     ]);
   }
 });
+test("Tanglish dictation stays literal without a picture or a ChatGPT turn", async () => {
+  const { bot, events } = client(VisionOnly, {
+    language: "ta-Latn",
+    localVoice: true,
+    request: async (url) => {
+      assert.equal(url, endpoint("whisper") + "/inference");
+      return Response.json({ text: "Type நான் file open பண்றேன்!" });
+    },
+  });
+  await bot.ready;
+  for (let i = 0; i < 80; i++) bot.audio(Buffer.alloc(640, i < 20 ? 20 : 0));
+  await tick();
+  assert.deepEqual(events[0], [
+    { action: "type", text: "naan file open pannuren!" },
+  ]);
+  assert(!events.includes("frame"));
+  assert(!bot.server.messages.some((m) => m.method === "turn/start"));
+  bot.close();
+});
 test("a one-second pause inside a spoken instruction keeps both halves together", async () => {
   const { bot, events, push, signals } = withWhisper((n) =>
     n === 1 ? "Type the words" : "Type the words sample text.",

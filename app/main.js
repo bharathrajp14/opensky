@@ -243,10 +243,13 @@ const packagedPrograms = (name) =>
       );
 function packagedWhisper() {
   if (linux || process.env.OPENSKY_WHISPER_PORT) return;
-  const server = new WhisperServer(packagedPrograms("whisper"));
+  const server = new WhisperServer(packagedPrograms("whisper"), {
+    language: config.language,
+  });
   server.incomplete = !server.available();
   // From source, people may not have built it. An installed app always has it.
-  if (server.incomplete && !app.isPackaged) return;
+  if (server.incomplete && !app.isPackaged && config.language !== "ta-Latn")
+    return;
   whisper = server;
   usePackagedWhisper(server);
 }
@@ -676,7 +679,17 @@ function write(next) {
     fs.rmSync(staged, { force: true });
     throw error;
   }
+  const previousLanguage = config.language;
   config = next;
+  if (
+    whisper &&
+    (previousLanguage === "ta-Latn") !== (next.language === "ta-Latn")
+  ) {
+    whisper.close();
+    whisper = null;
+    usePackagedWhisper(null);
+    packagedWhisper();
+  }
 }
 // The text of a setting's window never decides more than that setting.
 function change(name, value) {
@@ -1445,7 +1458,14 @@ function cancel({ keepWarm = true } = {}) {
   ui("cancel");
   if (!numbers.active) clearOverlay();
 }
-function stop(message = "") {
+function closeWhenIdle() {
+  clearTimeout(idleTimer);
+  idleTimer = setTimeout(() => {
+    live?.close();
+    live = null;
+  }, 90000);
+}
+function stop(message = "", { keepConversation = false } = {}) {
   const blocked = message && guard.blocked && guard.reason;
   windowOnly.clear();
   candidate = undefined;
@@ -1455,10 +1475,17 @@ function stop(message = "") {
   shortcuts.reset();
   clearTimeout(idleTimer);
   clearTimeout(escapeTimer);
-  cancel({ keepWarm: false });
+  if (keepConversation) {
+    // Interrupt cancels pending work and resets speech. Only the same
+    // text client can answer the next question from its recent history.
+    live.interrupt();
+    closeWhenIdle();
+  } else {
+    cancel({ keepWarm: false });
+    live?.close();
+    live = null;
+  }
   sharing.end();
-  live?.close();
-  live = null;
   // Ends GNOME's screen sharing. Only a new command or voice session opens it.
   driver.close?.();
   // Release the OCR pool with the session; a new one is built on demand.
@@ -1526,11 +1553,7 @@ function finish(message, kind = "done") {
   if (!voice) {
     if (!numbers.active) globalShortcut.unregister("Escape");
     ui("release");
-    clearTimeout(idleTimer);
-    idleTimer = setTimeout(() => {
-      live?.close();
-      live = null;
-    }, 90000);
+    closeWhenIdle();
   }
 }
 // Only monitor physical input while a model is deciding what to do.
@@ -2640,6 +2663,16 @@ ipcMain.on("stop", (event, reason) => {
   if (setup?.trial) return setup.failedTrial();
   if (event.sender === bar?.webContents && reason === "microphone")
     return stop("Voice stopped. Check your microphone and try again.");
+  if (
+    reason === "follow-up" &&
+    fromBar(event) &&
+    voice &&
+    !busy &&
+    !reviewing() &&
+    !hearsDirectly() &&
+    live?.history?.length
+  )
+    return stop("", { keepConversation: true });
   stop();
 });
 ipcMain.on("quit", (event) => {

@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const { tmpdir } = require("node:os");
 const { join } = require("node:path");
 const { compileFunction } = require("node:vm");
-const { model } = require("../app/whisper");
+const { model, mixedModel } = require("../app/whisper");
 const { digest } = require("../scripts/native-build");
 
 // Run the Windows build entry point with a fixture model and no network,
@@ -25,7 +25,7 @@ const busy = (after) =>
     headers: after == null ? {} : { "Retry-After": after },
   });
 
-function build(t, replies, cached) {
+function build(t, replies, cached, both = false) {
   const output = fs.mkdtempSync(join(tmpdir(), "opensky-speech-"));
   t.after(() => fs.rmSync(output, { recursive: true, force: true }));
   const file = join(output, model);
@@ -34,7 +34,12 @@ function build(t, replies, cached) {
     waits = [];
   const done = new Promise((resolve, reject) => {
     const mocks = {
-      "../app/whisper": { model, modelDigest: digest(sample) },
+      "../app/whisper": {
+        weights: () => ({
+          [model]: digest(sample),
+          ...(both ? { [mixedModel]: digest("multilingual") } : {}),
+        }),
+      },
       "./native-build": {
         platform: "win32",
         os: "win",
@@ -101,6 +106,18 @@ test("Whisper never retries other HTTP errors or corrupt downloads", async (t) =
   }
 });
 
+test("Windows downloads and verifies the mixed model even when Base is cached", async (t) => {
+  const b = build(t, [new Response("multilingual")], sample, true);
+  await b.done;
+  assert.deepEqual(b.urls, [pinned.replace(model, mixedModel)]);
+  assert.equal(
+    fs.readFileSync(b.file.replace(model, mixedModel), "utf8"),
+    "multilingual",
+  );
+  const bad = build(t, [new Response(sample)], sample, true);
+  await assert.rejects(bad.done, /checksum/);
+  assert(!fs.existsSync(bad.file.replace(model, mixedModel)));
+});
 test("Whisper can reuse a cached model with the expected digest offline", async (t) => {
   const cached = build(t, [], sample);
   await cached.done;

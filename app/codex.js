@@ -259,6 +259,7 @@ class Subscription {
             complete(text, this.shortcuts, this.language)
           );
         },
+        this.language,
       );
     }
     this.ready = this.start();
@@ -352,9 +353,13 @@ class Subscription {
         if (!this.closed && g === this.generation) this.done(result);
         return;
       }
-      // Only an exact built-in screenshot command matches here. Keep both the
-      // transcript and the image local, with the usual clipboard review.
-      if (navigation(step) || step?.action === "copy_region") {
+      // A Tanglish Type command already contains the literal field value.
+      // Keep it on the normal local input path with focus and review checks.
+      if (
+        navigation(step) ||
+        step?.action === "copy_region" ||
+        (this.language === "ta-Latn" && step?.action === "type")
+      ) {
         const result = await this.act(validate([step]), true);
         if (this.closed || g !== this.generation) return;
         this.shortcuts.completed(step);

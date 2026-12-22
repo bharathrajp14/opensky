@@ -10,12 +10,23 @@ const { wave } = require("./speech");
 const model = "ggml-base-q5_1.bin";
 const modelDigest =
   "422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898";
+const mixedModel = "ggml-small-q5_1.bin";
+const mixedDigest =
+  "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb";
+const weights = (platform) =>
+  platform === "win32"
+    ? { [model]: modelDigest, [mixedModel]: mixedDigest }
+    : { [model]: modelDigest };
 function programs(platform) {
   return platform === "win32"
     ? ["whisper-server.exe", "whisper-server-compat.exe"]
     : ["whisper-server"];
 }
-const files = (platform) => [...programs(platform), model, "LICENSE"];
+const files = (platform) => [
+  ...programs(platform),
+  ...Object.keys(weights(platform)),
+  "LICENSE",
+];
 const illegalInstruction = 0xc000001d;
 
 function freePort() {
@@ -148,8 +159,15 @@ class PackagedServer {
 }
 
 class WhisperServer extends PackagedServer {
+  constructor(dir, options = {}) {
+    super(dir, options);
+    this.model =
+      this.platform === "win32" && options.language === "ta-Latn"
+        ? mixedModel
+        : model;
+  }
   available() {
-    return files(this.platform).every((name) =>
+    return [...programs(this.platform), this.model, "LICENSE"].every((name) =>
       existsSync(join(this.dir, name)),
     );
   }
@@ -158,7 +176,7 @@ class WhisperServer extends PackagedServer {
     // characters outside the Windows code page, like some account names.
     return [
       ["--host", "127.0.0.1", "--port", String(port)],
-      ["--request-path", path, "--model", model],
+      ["--request-path", path, "--model", this.model],
     ].flat();
   }
   async warm(url, options) {
@@ -172,6 +190,10 @@ class WhisperServer extends PackagedServer {
       "silence.wav",
     );
     form.append("response_format", "json");
+    if (this.model === mixedModel) {
+      form.append("audio_ctx", "384");
+      form.append("temperature_inc", "0");
+    }
     const res = await this.request(url + "/inference", {
       ...options,
       method: "POST",
@@ -188,4 +210,6 @@ module.exports = {
   programs,
   model,
   modelDigest,
+  weights,
+  mixedModel,
 };

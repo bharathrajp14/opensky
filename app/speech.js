@@ -15,10 +15,13 @@ function wave(data, rate = 24000) {
   h.writeUInt32LE(data.length, 40);
   return "data:audio/wav;base64," + Buffer.concat([h, data]).toString("base64");
 }
-function isLoud(data) {
+function rms(data) {
   let power = 0;
   for (let i = 0; i < data.length; i += 2) power += data.readInt16LE(i) ** 2;
-  return power > (data.length / 2) * 380 ** 2;
+  return Math.sqrt(power / (data.length / 2));
+}
+function isLoud(data) {
+  return rms(data) > 380;
 }
 function noTranscript(client) {
   // Clear any provisional words so they don't look like an accepted command.
@@ -45,10 +48,18 @@ class Speech {
   }
   // `complete` says whether these words are a whole built-in command. It must
   // not act on them.
-  useLocalTranscription(recognize, onPartial, complete = () => false) {
-    this.pauseBlocks = 13;
+  useLocalTranscription(
+    recognize,
+    onPartial,
+    complete = () => false,
+    language,
+  ) {
+    // Avoid queueing speculative work on a single CPU decoder while the
+    // speaker switches languages. The final words still go to the bar.
+    this.finalOnly = language === "ta-Latn";
+    this.pauseBlocks = this.finalOnly ? 30 : 13;
     this.recognize = recognize;
-    this.onPartial = onPartial;
+    this.onPartial = this.finalOnly ? undefined : onPartial;
     this.complete = complete;
   }
   discardTranscript() {
@@ -154,6 +165,7 @@ class Speech {
     this.partialBlocks = 0;
     this.attempts = 0;
     this.parts = [];
+    this.floor = 190;
     this.loud = 0;
     this.quiet = 0;
     this.active = false;
@@ -161,15 +173,24 @@ class Speech {
   push(bytes) {
     const data = Buffer.from(bytes);
     if (data.length !== this.rate / 25) return;
-    const loud = isLoud(data);
+    // Adapt only between local commands. Keep the original threshold for
+    // approvals and direct audio, and freeze it through a spoken sentence.
+    const level = rms(data);
+    const threshold = this.recognize
+      ? Math.max(180, Math.min(380, this.floor * 2.5))
+      : 380;
+    const loud = level > threshold;
     this.parts.push(data);
     if (!this.active) {
+      if (!loud) this.floor += (level - this.floor) * 0.1;
       if (this.parts.length > 14) this.parts.shift();
       this.loud = loud ? this.loud + 1 : 0;
       if (this.loud >= onsetBlocks) {
         const prefix = this.parts;
+        const floor = this.floor;
         this.start();
         this.parts = prefix;
+        this.floor = floor;
         this.active = true;
         this.partialBlocks = 0;
       }
@@ -200,6 +221,7 @@ class Speech {
       // server during longer dictation.
       if (
         this.recognize &&
+        !this.finalOnly &&
         this.quiet === this.pauseBlocks - 7 &&
         this.parts.length <= 150 &&
         this.attempts < 2

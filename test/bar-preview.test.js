@@ -962,6 +962,29 @@ test("Carry on with no transcript resumes the same live microphone", async (t) =
   assert.equal(track.stop.mock.callCount(), 1);
 });
 
+test("typing a follow-up after a spoken answer releases the mic and keeps the answer", async (t) => {
+  const track = { stop: t.mock.fn() };
+  const bar = loadBar({
+    getUserMedia: async () => ({
+      getAudioTracks: () => [track],
+      getTracks: () => [track],
+    }),
+  });
+  t.after(() => bar.ui("reset"));
+  await bar.submit();
+  await bar.ui("end", { kind: "reply", text: "The train is quicker." });
+  bar.key({ key: "W", target: {}, preventDefault() {} });
+  assert.equal(track.stop.mock.callCount(), 1);
+  assert.deepEqual(bar.sent, [["stop", "follow-up"]]);
+  await bar.ui("reset");
+  assert.equal(bar.get("prompt").value, "W");
+  assert.equal(bar.active(), bar.get("prompt"));
+  assert.equal(bar.text("sheet"), "The train is quicker.");
+  bar.get("prompt").value += "hy?";
+  await bar.submit();
+  assert.deepEqual(bar.sent.at(-1), ["command", "Why?"]);
+});
+
 test("the bar takes a new request after someone took over", async () => {
   const pause = async () => {
     const bar = loadBar();
