@@ -28,6 +28,45 @@ test("a reply or Settings near a display edge never loses the dragged position",
   assert.deepEqual(bar.place(area, settings, compact), dragged);
 });
 
+test("contextual replies avoid the pointed area and return to their idle anchor", () => {
+  const bar = new BarBounds();
+  const area = { x: 0, y: 0, width: 1000, height: 800 };
+  const idle = bar.place(area, null);
+  const size = { width: 352, height: 220 };
+  const right = bar.place(area, idle, size, { avoid: [] });
+  assert.deepEqual(right, { x: 641, y: 7, ...size });
+  assert.deepEqual(bar.place(area, right, compact), idle);
+
+  const left = bar.place(area, idle, size, {
+    avoid: [{ x: 650, y: 0, width: 350, height: 350 }],
+  });
+  assert.deepEqual(left, { x: 7, y: 7, ...size });
+  const larger = bar.place(
+    area,
+    left,
+    { ...size, height: 290 },
+    {
+      avoid: [{ x: 0, y: 0, width: 400, height: 350 }],
+    },
+  );
+  assert.deepEqual(larger, { x: 7, y: 7, width: 352, height: 290 });
+  assert.deepEqual(bar.place(area, larger, compact), idle);
+});
+
+test("dragging a contextual reply disables automatic positioning for subsequent replies", () => {
+  const bar = new BarBounds();
+  const idle = bar.place(area, null);
+  const size = { width: 352, height: 180 };
+  bar.place(area, idle, size, { avoid: [] });
+  const dragged = { x: -900, y: 200, ...size };
+  assert.deepEqual(bar.place(area, dragged, size, { avoid: [] }), dragged);
+  const compactAtDrag = bar.place(area, dragged, compact);
+  assert.deepEqual(
+    bar.place(area, compactAtDrag, size, { avoid: [] }),
+    dragged,
+  );
+});
+
 test("dragging Settings to another screen updates the anchor", () => {
   const bar = new BarBounds();
   const settings = bar.place(area, null, { width: 352, height: 590 });

@@ -207,6 +207,16 @@ function saveConfig(config, prefs, storage, env = process.env) {
   };
   if (connectionChanged && next.reviewMode === "never")
     next.reviewMode = "matters";
+  if (
+    id !== "custom" ||
+    connectionChanged ||
+    model !== config.models?.custom ||
+    key ||
+    remove
+  ) {
+    if (config.customLive) next.autoListen = false;
+    delete next.customLive;
+  }
   if (id === "custom") {
     next.customBaseUrl = customRoot;
     if (config.customBaseUrl !== next.customBaseUrl) {

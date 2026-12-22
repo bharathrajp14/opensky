@@ -84,7 +84,12 @@ const {
 } = require("./window-only");
 const { computerCheck, desktopCommand } = require("./diagnostics");
 const { setOption } = require("./options");
-const { checkKey, inspectServer, localServer } = require("./connections");
+const {
+  checkKey,
+  inspectServer,
+  localServer,
+  testPicture,
+} = require("./connections");
 const { trouble, unanswered, unsure } = require("./trouble");
 const { serviceName, isLive } = require("./ai");
 const { Hotkey, labels } = require("./hotkey");
@@ -97,6 +102,7 @@ const { normalizeBaseUrl } = require("./gateway-url");
 const { Updates } = require("./updates");
 const { permissions, requestMicrophone, OldAccess } = require("./permissions");
 const { compact, BarBounds, watchDisplays } = require("./bar-bounds");
+const { TurnMetrics } = require("./performance");
 const {
   Visibility,
   MarkVisibility,
@@ -254,6 +260,7 @@ function packagedWhisper() {
   usePackagedWhisper(server);
 }
 let config = {},
+  liveProbe,
   configPath,
   shortcut,
   barReady = false,
@@ -267,10 +274,11 @@ const status = (text) => {
   ui("status", text);
 };
 // Show how a request ended: “done”, “reply”, “paused”, “missed” or “notice”.
-function end(kind, data) {
+function end(kind, data, history) {
   ui("end", {
     kind,
     ...(kind === "notice" ? { notice: data } : { text: data }),
+    ...(kind === "reply" && history?.length >= 3 ? { history } : {}),
   });
   // The practice in setup moves on when a request has worked.
   setup?.ended(kind);
@@ -702,6 +710,9 @@ function change(name, value) {
     return settings();
   }
   const next = setOption(config, name, value);
+  if (name === "oneWindow" && value && config.customLive)
+    throw Error("Turn off Live conversation first.");
+  if (name === "customLive") next.autoListen = false;
   if (name === "autoListen" && value && config.voice === false)
     throw Error("Turn on Voice first.");
   write(next);
@@ -715,6 +726,7 @@ function change(name, value) {
       "preferences",
       "speed",
       "localVoice",
+      "customLive",
       "voice",
       "shareControls",
       "oneWindow",
@@ -749,6 +761,7 @@ function settings() {
     locale,
     credentials: credentials(config, providerEnv),
     customBaseUrl: config.customBaseUrl || "",
+    customLive: connection === "custom" && config.customLive === true,
     // Who turns speech into text: this computer or the AI itself.
     hears: hearsDirectly() ? "ai" : "here",
     language: languageCode(config.language),
@@ -767,6 +780,7 @@ function settings() {
     show: config.show || "both",
     screens: linux || windowOnly.active ? [] : workScreen.options(),
     oneWindow: windowOnly.active,
+    performanceStats: performanceStats.snapshot(),
     windowSupported,
     startAtLogin: loginStatus.enabled,
     startAtLoginAvailable: loginStatus.available,
@@ -790,6 +804,7 @@ function hearsDirectly() {
   const id = provider();
   return (
     isLive(id) ||
+    (id === "custom" && config.customLive === true) ||
     (id === "openrouter" && !!config.routerAudio) ||
     (id === "chatgpt" && !config.localVoice)
   );
@@ -817,11 +832,63 @@ function handle(name, fn) {
 setupHandler("set", (event, name, value) => {
   if (
     !ours(event) ||
-    (name === "oneWindow" && (!fromBar(event) || (value && !windowSupported)))
+    (name === "oneWindow" &&
+      (!fromBar(event) || (value && !windowSupported))) ||
+    (name === "customLive" && !fromBar(event))
   )
     throw Error("That setting couldn’t be changed.");
-  return change(name, value);
+  return name === "customLive" ? checkCustomLive(value) : change(name, value);
 });
+async function checkCustomLive(value) {
+  if (typeof value !== "boolean" || provider() !== "custom" || !configured())
+    throw Error("That setting couldn’t be changed.");
+  liveProbe?.cancel();
+  if (!value) return change("customLive", false);
+  if (windowOnly.active)
+    throw Error(
+      "Turn off One window only before starting a live conversation.",
+    );
+  const original = config;
+  const response = Promise.withResolvers();
+  response.promise.catch(() => {});
+  const unsupported = "Your server doesn’t support this live conversation.";
+  const probe = new Live(apiKey(), {
+    provider: "custom",
+    baseUrl: config.customBaseUrl,
+    model: modelSettings(config, providerEnv).custom,
+    preferences: "",
+    frame: async () => testPicture,
+    bind: () => () => {
+      throw Error(unsupported);
+    },
+    done: response.resolve,
+    error: () => response.reject(Error(unsupported)),
+    status() {},
+    cancel() {},
+  });
+  const pending = {
+    cancel() {
+      probe.close();
+      response.reject(Error("Cancelled"));
+    },
+  };
+  liveProbe = pending;
+  const timer = setTimeout(() => pending.cancel(), 60000);
+  try {
+    await probe.voiceReady();
+    await probe.ask(
+      "Name the color on the left, then the color on the right. Answer with two words.",
+    );
+    if (!/red\b[\s\S]*\bblue/i.test(await response.promise))
+      throw Error(unsupported);
+    if (liveProbe !== pending || config !== original) throw Error("Cancelled");
+  } finally {
+    clearTimeout(timer);
+    if (liveProbe === pending) liveProbe = undefined;
+    probe.close();
+  }
+  return change("customLive", true);
+}
 handle("account", (login) => account(login === true));
 handle("checkUpdates", checkForUpdates);
 handle("startAtLogin", (enabled) => {
@@ -1184,11 +1251,44 @@ setupHandler("testAccess", async (event) => {
   }
 });
 const layout = new BarBounds();
-function position(size) {
+const performanceStats = new TurnMetrics();
+let replyMark, replyFocus;
+function replyRect(display, { x, y, w, h }) {
+  const { bounds } = display;
+  if (![x, y].every(Number.isFinite)) return null;
+  return {
+    display: display.id,
+    x: bounds.x + (bounds.width * x) / 1000 - 12,
+    y: bounds.y + (bounds.height * y) / 1000 - 12,
+    width: 24 + (bounds.width * (w ?? 0)) / 1000,
+    height: 24 + (bounds.height * (h ?? 0)) / 1000,
+  };
+}
+function replyContext(bounds) {
+  const display = screen.getDisplayMatching(bounds);
+  const { x, y } = screen.getCursorScreenPoint();
+  return {
+    avoid: [
+      { x: x - 16, y: y - 16, width: 32, height: 32 },
+      ...[replyMark, replyFocus].filter((rect) => rect?.display === display.id),
+    ],
+  };
+}
+function position(size, contextual) {
   const bounds = bar.getBounds();
-  const next = layout.fit(screen, bounds, size);
+  const context =
+    contextual === undefined
+      ? undefined
+      : contextual
+        ? replyContext(bounds)
+        : null;
+  const next = layout.fit(screen, bounds, size, context);
   if (Object.keys(next).some((key) => next[key] !== bounds[key]))
     bar.setBounds(next);
+  // Windows may enforce a larger native minimum or round out at fractional
+  // DPI. Keep the clickable region inside the intended visible bar.
+  if (windows)
+    bar.setShape([{ x: 0, y: 0, width: next.width, height: next.height }]);
   // macOS draws the shadow from the shape of the window's contents.
   if (mac) bar.invalidateShadow();
 }
@@ -1426,6 +1526,7 @@ function watchEscape() {
     });
 }
 function clearOverlay() {
+  replyMark = null;
   clearTimeout(clearMarks);
   clearTimeout(pointerTimer);
   if (overlay && !overlay.isDestroyed()) {
@@ -1450,10 +1551,12 @@ const sharing = createShare(async () => {
 });
 function cancel({ keepWarm = true } = {}) {
   browser.cancel();
+  performanceStats.cancel(epoch);
   // Whisper interrupts at speech onset, before we know the next command.
   guard.reset(numbers.active, { keepWarm });
   disarm();
   voiceHandoff = undefined;
+  replyFocus = null;
   epoch++;
   ui("cancel");
   if (!numbers.active) clearOverlay();
@@ -1466,6 +1569,8 @@ function closeWhenIdle() {
   }, 90000);
 }
 function stop(message = "", { keepConversation = false } = {}) {
+  liveProbe?.cancel();
+  liveProbe = undefined;
   const blocked = message && guard.blocked && guard.reason;
   windowOnly.clear();
   candidate = undefined;
@@ -1502,11 +1607,13 @@ function stop(message = "", { keepConversation = false } = {}) {
   } else if (message) problem(message);
 }
 function listeningTip() {
-  return liveModels[provider()] || provider() === "minicpm"
+  return liveModels[provider()] ||
+    provider() === "minicpm" ||
+    (provider() === "custom" && config.customLive)
     ? tr("Opensky · Sharing screen and microphone")
     : tr("Opensky · Listening");
 }
-function finish(message, kind = "done") {
+function finish(message, kind = "done", history) {
   if (guard.unverified || guard.unverifiedClick) {
     kind = "notice";
     // It held the rest back, because the keys would have gone somewhere else.
@@ -1541,6 +1648,7 @@ function finish(message, kind = "done") {
     } else showProgress();
   }
   guard.reset(numbers.active, { keepWarm: true });
+  performanceStats.finish(epoch, kind === "reply");
   restPointer();
   visibility?.restore();
   presence?.setToolTip(voice ? listeningTip() : "Opensky");
@@ -1548,7 +1656,7 @@ function finish(message, kind = "done") {
   voiceHandoff = undefined;
   busy = false;
   if (holding === "interrupted") holding = "clicked";
-  end(kind, message);
+  end(kind, message, history);
   ui("busy", false);
   if (!voice) {
     if (!numbers.active) globalShortcut.unregister("Escape");
@@ -1721,7 +1829,10 @@ function sendMark(step, point, bounds) {
 }
 function mark(s, center) {
   if (!overlay || overlay.isDestroyed()) return;
-  if (!overlay.isVisible()) overlay.setBounds(shared().bounds);
+  const display = shared();
+  if (!windowOnly.active && ["label", "box", "line"].includes(s.action))
+    replyMark = replyRect(display, s);
+  if (!overlay.isVisible()) overlay.setBounds(display.bounds);
   marks.show();
   if (windows && s.action === "label") {
     const bounds = monitorPixels(shared());
@@ -1853,8 +1964,20 @@ const steps = {
 };
 function progress(text) {
   if (text === "Listening…") return ui("listening");
+  performanceStats.begin(epoch);
   if (Object.hasOwn(steps, text)) return status(tr(steps[text]));
-  ui("answering", text);
+  performanceStats.text(epoch);
+  const question =
+    live?.turn?.heard ||
+    live?.turn?.question ||
+    live?.question ||
+    request?.text;
+  if (live?.history?.length && question)
+    ui("answering", {
+      text,
+      history: [...live.history.slice(-6), { role: "user", content: question }],
+    });
+  else ui("answering", text);
 }
 let executing;
 // Count the person's clicks and keys as they come, from the first picture until
@@ -2469,7 +2592,7 @@ function connect() {
     trustedrouter: TrustedRouter,
     vercel: Vercel,
     deepseek: DeepSeek,
-    custom: CustomGateway,
+    custom: config.customLive ? Live : CustomGateway,
   }[mode];
   let settled;
   // Only when a request is on its way. While somebody is still talking, the
@@ -2570,6 +2693,9 @@ function connect() {
             acted && message.length <= 48 && !/[\n?]/.test(message)
               ? "done"
               : "reply",
+            live?.history?.at(-1)?.content === message
+              ? live.history.slice(0, -1)
+              : undefined,
           ),
     missed: () => finish(tr("Didn’t catch that. Try again?"), "missed"),
     preview: () => visibility?.restore(),
@@ -2595,6 +2721,7 @@ function connect() {
       };
     },
     error: stop,
+    usage: (tokens) => performanceStats.usage(epoch, tokens),
     status: (text) => {
       if (text === "Listening…") {
         // New speech interrupts the previous task before it can finish and
@@ -2623,8 +2750,20 @@ function connect() {
         hands: guard.hands(),
         frame: await media("frame"),
       };
-      if (token === epoch && (background !== true || working))
-        guard.saw(frame, hands);
+      if (token === epoch && (background !== true || working)) {
+        const focus = guard.saw(frame, hands);
+        if (!windowOnly.active && focus) {
+          const display = shared();
+          focus
+            .then((at) => {
+              if (token === epoch && frame === guard.newest) {
+                const place = at?.field ?? at?.frame;
+                replyFocus = place ? replyRect(display, place) : null;
+              }
+            })
+            .catch(() => {});
+        }
+      }
       return token === epoch && count === reviewCount() && !reviewing()
         ? frame
         : "";
@@ -2648,7 +2787,7 @@ const links = {
 handle("getKey", (id) => {
   if (Object.hasOwn(links, id)) return shell.openExternal(links[id]);
 });
-ipcMain.on("resize", (event, width, height) => {
+ipcMain.on("resize", (event, width, height, contextual) => {
   if (
     !bar ||
     bar.isDestroyed() ||
@@ -2657,17 +2796,16 @@ ipcMain.on("resize", (event, width, height) => {
     !Number.isFinite(height)
   )
     return;
-  position({ width, height });
+  position({ width, height }, contextual === true);
 });
 ipcMain.on("stop", (event, reason) => {
   if (setup?.trial) return setup.failedTrial();
   if (event.sender === bar?.webContents && reason === "microphone")
     return stop("Voice stopped. Check your microphone and try again.");
   if (
-    reason === "follow-up" &&
     fromBar(event) &&
-    voice &&
-    !busy &&
+    ((reason === "follow-up" && voice && !busy) ||
+      (reason === "steer" && busy)) &&
     !reviewing() &&
     !hearsDirectly() &&
     live?.history?.length
@@ -3446,7 +3584,10 @@ else
       });
     bar.on("focus", barFocused);
     bar.webContents.on("before-input-event", (_, input) => barTyped(input));
-    bar.setBounds(layout.place(primary().workArea, null));
+    const first = layout.place(primary().workArea, null);
+    bar.setBounds(first);
+    if (windows)
+      bar.setShape([{ x: 0, y: 0, width: first.width, height: first.height }]);
     if (process.platform === "win32")
       stopActiveWatch = watchActiveWindow(bar, () => {
         if (!setup?.coach?.isFocused()) previous = driver.active();

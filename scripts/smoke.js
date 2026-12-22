@@ -180,6 +180,77 @@ app
           (await run("JSON.stringify([mode, said, document.body.innerText])")),
       );
     };
+    // At fractional DPI and at the Windows minimum track size, Chromium's
+    // native rectangle can be larger than the bar. Verify its actual input
+    // region rather than accepting a padded window that intercepts clicks.
+    let nativeRegion;
+    if (process.platform === "win32") {
+      const ffi = require("koffi");
+      const user = ffi.load("user32.dll");
+      const gdi = ffi.load("gdi32.dll");
+      const rect = ffi.struct("SmokeWindowRegion", {
+        left: "long",
+        top: "long",
+        right: "long",
+        bottom: "long",
+      });
+      const create = gdi.func("void *CreateRectRgn(int,int,int,int)");
+      const get = user.func("int GetWindowRgn(void *,void *)");
+      const bounds = gdi.func("GetRgnBox", "int", [
+        "void *",
+        ffi.out(ffi.pointer(rect)),
+      ]);
+      const destroy = gdi.func("bool DeleteObject(void *)");
+      nativeRegion = () => {
+        const region = create(0, 0, 0, 0);
+        try {
+          const window = bar.getNativeWindowHandle().readBigUInt64LE();
+          if (!get(window, region)) return null;
+          const result = {};
+          return bounds(region, result) ? result : null;
+        } finally {
+          destroy(region);
+        }
+      };
+    }
+    const checkBarSize = async (
+      width,
+      height,
+      extra = "true",
+      heightTolerance = 0,
+    ) => {
+      const measuredWidth = nativeRegion ? "panel.offsetWidth" : "innerWidth";
+      const measuredHeight = nativeRegion
+        ? "panel.offsetHeight"
+        : "innerHeight";
+      await check(
+        [
+          extra,
+          width == null
+            ? "true"
+            : `${measuredWidth} === ${width} && size.width === ${width}`,
+          height == null
+            ? "true"
+            : `Math.abs(${measuredHeight} - ${height}) <= ${heightTolerance} && Math.abs(size.height - ${height}) <= ${heightTolerance}`,
+          "panel.offsetWidth <= innerWidth && panel.offsetHeight <= innerHeight",
+        ]
+          .map((condition) => "(" + condition + ")")
+          .join(" && "),
+      );
+      if (!nativeRegion) return;
+      await until(async () => {
+        const expected = await run("size");
+        const scale = screen.getDisplayMatching(bar.getBounds()).scaleFactor;
+        const region = nativeRegion();
+        return (
+          region &&
+          region.left === 0 &&
+          region.top === 0 &&
+          Math.abs(region.right - expected.width * scale) <= 1.1 &&
+          Math.abs(region.bottom - expected.height * scale) <= 1.1
+        );
+      }, "the visible bar's native input region");
+    };
     // The environment names a server, so nothing is missing at first. Setup
     // has to be tested like a first launch, without any connection.
     await require("./smoke-setup")({ bar, access, until, keys, store });
@@ -288,13 +359,12 @@ app
       "shortcut",
       "more",
       "commands",
+      "performance",
       "instructions",
       "updates",
     ]) {
       await open(page);
-      await check(
-        "innerWidth === 352 && panel.scrollWidth <= panel.clientWidth",
-      );
+      await checkBarSize(352, null, "panel.scrollWidth <= panel.clientWidth");
       assert(
         await run(
           '[...$("settings").querySelectorAll("button")].every((b) => b.offsetHeight >= 24 && (b.textContent.trim() || b.ariaLabel))',
@@ -356,7 +426,7 @@ app
         });
         screen.dispatchEvent(new Event("change"));
       `);
-      await check("innerWidth === 352 && Math.abs(innerHeight - 296) <= 1");
+      await checkBarSize(352, 296, "true", 1);
       await check(
         '$("settings").offsetHeight === 254 && getComputedStyle($("sheet")).maxHeight === "254px"',
       );
@@ -449,8 +519,11 @@ app
         screen.availHeight = ${workHeight};
         screen.dispatchEvent(new Event("change"));
       `);
-      await check(
-        'screen.availHeight === 260 && page === "more" && $("settings").offsetHeight === 236 && Math.abs(innerHeight - 236) <= 1',
+      await checkBarSize(
+        null,
+        236,
+        'screen.availHeight === 260 && page === "more" && $("settings").offsetHeight === 236',
+        1,
       );
       await run('$("settings").querySelector(".head button").click()');
       assert(await run("document.activeElement === " + row("More")));
@@ -469,7 +542,7 @@ app
         `),
         [0, 254],
       );
-      await check("Math.abs(innerHeight - 296) <= 1");
+      await checkBarSize(null, 296, "true", 1);
       assert.deepEqual(await layout(), before);
     } finally {
       screen.getDisplayMatching = matchDisplay;
@@ -821,6 +894,85 @@ app
     assert(!JSON.stringify(await prefs()).includes("synthetic-gateway-key"));
     console.log("Switching AI keeps keys private and bound to their service");
 
+    // Use a loopback Realtime peer. The capability check must send only the
+    // fixed sample, and must leave live sharing off when the model fails it.
+    {
+      const { WebSocketServer } = require("ws");
+      const { once } = require("node:events");
+      const { testPicture } = require("../app/connections");
+      const server = new WebSocketServer({ host: "127.0.0.1", port: 0 });
+      await once(server, "listening");
+      let answer = "Green, yellow";
+      const messages = [];
+      const paths = [];
+      server.on("connection", (socket, request) => {
+        paths.push(request.url);
+        socket.on("message", (raw) => {
+          const event = JSON.parse(raw);
+          messages.push(event);
+          const reply = (event) => socket.send(JSON.stringify(event));
+          if (event.type === "session.update") {
+            reply({ type: "session.updated", session: event.session });
+          } else if (event.type === "response.create") {
+            const response = {
+              id: "sample",
+              metadata: event.response.metadata,
+              status: "completed",
+              output: [],
+            };
+            reply({ type: "response.created", response });
+            reply({
+              type: "response.output_text.delta",
+              response_id: "sample",
+              delta: answer,
+            });
+            reply({ type: "response.done", response });
+          }
+        });
+      });
+      try {
+        const address = `http://127.0.0.1:${server.address().port}/v1`;
+        await run(
+          `sky.invoke("connect", {connection: "custom", model: "live-sample", address: ${JSON.stringify(address)}})`,
+        );
+        await open("ai");
+        await assert.rejects(
+          run('sky.invoke("set", "customLive", true)'),
+          /doesn’t support/,
+        );
+        assert.equal((await prefs()).customLive, false);
+        answer = "Red, blue";
+        await run('sky.invoke("set", "customLive", true)');
+        assert.equal((await prefs()).customLive, true);
+        assert.equal((await prefs()).autoListen, false);
+        assert.deepEqual(paths, [
+          "/v1/realtime?model=live-sample",
+          "/v1/realtime?model=live-sample",
+        ]);
+        assert.deepEqual(
+          messages
+            .filter((e) => e.type === "conversation.item.create")
+            .map((e) => e.item.content[0].image_url),
+          [testPicture, testPicture],
+        );
+        assert(!messages.some((e) => e.type === "input_audio_buffer.append"));
+        await run('sky.invoke("set", "customLive", false)');
+        await run(
+          'sky.invoke("connect", {connection: "custom", model: "@org/vision+local", address: "https://gateway.example.com/team/v1"})',
+        );
+        await check(
+          'prefs.provider === "custom" && prefs.model === "@org/vision+local" && !prefs.customLive',
+        );
+        await run("closeSettings()");
+      } finally {
+        for (const socket of server.clients) socket.terminate();
+        server.close();
+      }
+      console.log(
+        "Custom live settings check the sample and never open the microphone",
+      );
+    }
+
     const send = (value) =>
       run(
         "closeSettings();closeSheet();show('idle');input.value=" +
@@ -1116,13 +1268,18 @@ app
     // The renderer and the frameless native window must agree on the size.
     // An invisible larger window could still intercept desktop clicks.
     await run('over = false; closeSheet(); show("idle")');
-    await check("innerWidth === 240 && innerHeight === 42");
-    assert.deepEqual(
-      [bar.getBounds().width, bar.getBounds().height],
-      [240, 42],
-    );
+    await checkBarSize(240, 42);
+    if (!nativeRegion)
+      assert.deepEqual(
+        [bar.getBounds().width, bar.getBounds().height],
+        [240, 42],
+      );
     await run('finish({ kind: "reply", text: "مرحبا ".repeat(200) })');
-    await check("innerHeight > 200 && innerHeight < 340 && innerWidth === 352");
+    await checkBarSize(
+      352,
+      null,
+      "panel.offsetHeight > 200 && panel.offsetHeight < 340",
+    );
     const reply = 'document.querySelector(".reply")';
     await check(
       `panel.scrollWidth <= panel.clientWidth && ${reply}.scrollHeight > ${reply}.clientHeight`,
@@ -1175,7 +1332,7 @@ app
     );
     await until(() => !bar.isVisible(), "Esc to close the reply, then hide");
     secondLaunch([], false);
-    await check('$("sheet").hidden && innerHeight === 42');
+    await checkBarSize(null, 42, '$("sheet").hidden');
     await run('finish({ kind: "reply", text: "Over budget. ".repeat(200) })');
     await check(`${reply}.scrollHeight > ${reply}.clientHeight`);
     await run(`${reply}.scrollTop = ${reply}.scrollHeight`);
@@ -1185,15 +1342,11 @@ app
     await run('$("close-reply").click()');
     await until(() => !bar.isVisible(), "Close to hide the reply and bar");
     secondLaunch([], false);
-    await check(
-      '$("sheet").hidden && innerWidth === 240 && innerHeight === 42',
-    );
+    await checkBarSize(240, 42, '$("sheet").hidden');
     await run('$("gear").click()');
-    await check('innerWidth === 352 && page === "main"');
+    await checkBarSize(352, null, 'page === "main"');
     await run('$("gear").click()');
-    await check(
-      "innerWidth === 240 && innerHeight === 42 && document.activeElement === input",
-    );
+    await checkBarSize(240, 42, "document.activeElement === input");
     console.log("Compact bar, long reply and settings round trip passed");
     await send("label مرحبًا");
     await check('said === "Done"');
@@ -1568,8 +1721,10 @@ app
     bar.webContents.send("ui", "opened");
     await check('voice && audioReady && mode === "listening"');
     // Listening is visible and Stop is always in reach.
-    await check(
-      'innerHeight === 42 && !$("wave").hidden && !$("stop").hidden && $("stop").getBoundingClientRect().right <= innerWidth',
+    await checkBarSize(
+      null,
+      42,
+      '!$("wave").hidden && !$("stop").hidden && $("stop").getBoundingClientRect().right <= innerWidth',
     );
     bar.webContents.send("ui", "partial", "where did I go over budget");
     await check(

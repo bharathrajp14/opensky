@@ -2,16 +2,16 @@
 
 # Every screen
 
-109 screens. Open [the prototype](prototype.html) in a browser to use them, or add a name to its address to go straight to one, such as `prototype.html#ask-send`. [FLOWS.md](FLOWS.md) explains the order, and [DESIGN.md](../DESIGN.md) the rules.
+113 screens. Open [the prototype](prototype.html) in a browser to use them, or add a name to its address to go straight to one, such as `prototype.html#ask-send`. [FLOWS.md](FLOWS.md) explains the order, and [DESIGN.md](../DESIGN.md) the rules.
 
 - [Setup](#setup) (8)
 - [Choose your AI](#choose-your-ai) (16)
 - [Permissions](#permissions) (5)
 - [Practice](#practice) (5)
-- [The bar](#the-bar) (11)
+- [The bar](#the-bar) (13)
 - [Asking first](#asking-first) (8)
 - [On screen marks](#on-screen-marks) (4)
-- [Settings](#settings) (21)
+- [Settings](#settings) (23)
 - [Menus](#menus) (6)
 - [When something is off](#when-something-is-off) (14)
 - [Updates](#updates) (5)
@@ -273,6 +273,18 @@
 
 <img src="screens/bar-reply.jpg" width="500" alt="Reply" />
 
+### Contextual reply
+
+`bar-context-reply` · Opens on the side with room for the answer and leaves the highlighted information visible. Close clears it.
+
+<img src="screens/bar-context-reply.jpg" width="500" alt="Contextual reply" />
+
+### Conversation
+
+`bar-conversation` · Shows the recent questions and answers in one scrolling reply. Close ends the session.
+
+<img src="screens/bar-conversation.jpg" width="500" alt="Conversation" />
+
 ### Long reply
 
 `bar-long` · Grows to a limit, then scrolls.
@@ -393,6 +405,12 @@
 
 <img src="screens/settings-ai-google.jpg" width="500" alt="Your AI with a Google key" />
 
+### Live conversation with your server
+
+`settings-ai-custom-live` · Off until the selected model confirms live support. If the check fails, the switch stays off.
+
+<img src="screens/settings-ai-custom-live.jpg" width="500" alt="Live conversation with your server" />
+
 ### Switch AI
 
 `settings-switch` · The same four ways as setup.
@@ -488,6 +506,12 @@
 `settings-commands` · Examples to copy, not a manual.
 
 <img src="screens/settings-commands.jpg" width="500" alt="What you can say" />
+
+### Performance
+
+`settings-performance` · Shows local timings and the usage reported so far by your server.
+
+<img src="screens/settings-performance.jpg" width="500" alt="Performance" />
 
 ### Instructions
 

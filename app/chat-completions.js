@@ -197,6 +197,9 @@ class ChatCompletions {
             if (!turn.signal.aborted) this.status(partial);
           },
           label,
+          (tokens) => {
+            if (!turn.signal.aborted) this.usage?.(tokens);
+          },
         );
         if (turn.signal.aborted) return;
         if (!message) throw Error("No response from " + label + ".");

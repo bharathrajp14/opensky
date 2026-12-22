@@ -35,7 +35,7 @@ Opensky’s home. Everything in daily use grows out of it and returns to it.
 | Corner | `sheet` |
 | Fill | `surface-top` to `surface-bottom`, edge `line` |
 | Text | `label`, cut with … only as a last resort |
-| Place | Centered at the top of the work area, 7 below the menu bar. People can drag it, and it returns there |
+| Place | Centered at the top of the work area, 7 below the menu bar. A reply can open at a corner to avoid the marked or focused area and cursor. People can drag it, and it returns to their chosen place |
 
 | State | Middle | Right side |
 | --- | --- | --- |
@@ -67,7 +67,7 @@ The bar, opened downward. The bar stays as its top row.
 | Padding | 4 above, 16 at the sides and below |
 | Height | Fits its content, up to the bottom of the screen less 24. Then the content scrolls and the bar stays |
 
-Opens in `move`. Escape closes it. Only one is ever open. If it would leave the screen it shifts sideways, then returns.
+Opens in `move`. Escape closes it. Only one is ever open. If it would leave the screen it shifts sideways, then returns. A contextual reply stays at its selected corner as it grows. Dragging the bar chooses its position for the rest of the session.
 
 ## Voice shape
 
@@ -109,7 +109,7 @@ The same sheet with a heading, one or two sentences and two buttons. For anythin
 
 `label` at 1.45 line height. Bold only for the answer itself. Lists and paragraphs are 10 apart. Grows to 262 high, then scrolls. If the answer is about something visible, ring it on the screen at the same time. Text can be selected and copied. Links open in the browser after showing where they go.
 
-When the answer is complete and Opensky is idle, **Close** stays in the bar above the scrolling text. It clears the answer and hides the bar. While Opensky is listening, working or waiting, **Stop** stays available.
+When the answer is complete and Opensky is idle, **Close** stays in the bar above the scrolling text. It clears the answer and hides the bar. While Opensky is listening, working or waiting, **Stop** stays available. A multi-turn conversation displays questions and answers in one scrollable reply. It follows the latest text while the reader is at the bottom.
 
 ## Settings page
 

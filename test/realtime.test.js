@@ -7,6 +7,11 @@ const Live = require("../app/realtime");
 class Socket extends EventEmitter {
   readyState = 0;
   sent = [];
+  constructor(url, options) {
+    super();
+    this.url = url;
+    this.options = options;
+  }
   open() {
     this.readyState = 1;
     this.emit("open");
@@ -14,10 +19,142 @@ class Socket extends EventEmitter {
   close() {
     this.readyState = 3;
   }
+  terminate() {
+    this.close();
+  }
   send(str) {
     this.sent.push(JSON.parse(str));
   }
 }
+
+const session = {
+  type: "realtime",
+  output_modalities: ["text"],
+  audio: {
+    input: { format: { type: "audio/pcm", rate: 24000 } },
+  },
+  tools: [{ type: "function", name: "desktop" }],
+};
+
+test("a custom live server must confirm its capabilities before it receives audio or screen data", async () => {
+  for (const baseUrl of [
+    "http://localhost:8000/v1",
+    "https://example.org/team/v1",
+  ]) {
+    let captured = 0;
+    const { client, ws } = setup({
+      provider: "custom",
+      baseUrl,
+      model: "sample/live",
+      frame: async () => {
+        captured++;
+        return "data:image/jpeg;base64,AA==";
+      },
+    });
+    const started = client.ask("Look");
+    ws.open();
+    client.audio(Buffer.alloc(960));
+    await tick();
+    assert.equal(captured, 0);
+    assert.deepEqual(
+      ws.sent.map(({ type }) => type),
+      ["session.update"],
+    );
+    assert.equal(
+      ws.url,
+      baseUrl.replace(/^http/, "ws") + "/realtime?model=sample%2Flive",
+    );
+    assert.equal(ws.options.followRedirects, false);
+    ws.emit("message", JSON.stringify({ type: "session.updated", session }));
+    await client.voiceReady();
+    await started;
+    assert.equal(captured, 1);
+    client.audio(Buffer.alloc(960));
+    assert.equal(ws.sent.at(-1).type, "input_audio_buffer.append");
+    client.close();
+  }
+});
+
+test("an unsupported or closed custom live session never releases its queued request", async () => {
+  for (const close of [false, true]) {
+    const { client, ws, errors } = setup({
+      provider: "custom",
+      baseUrl: "http://localhost:8000/v1",
+      model: "example",
+      frame: assert.fail,
+      act: assert.fail,
+    });
+    const ready = client.voiceReady();
+    const turn = client.ask("Look").catch(() => {});
+    ws.open();
+    if (close) client.close();
+    else {
+      ws.emit(
+        "message",
+        JSON.stringify({
+          type: "session.updated",
+          session: { ...session, tools: [] },
+        }),
+      );
+    }
+    await assert.rejects(ready);
+    await turn;
+    assert.deepEqual(
+      ws.sent.map(({ type }) => type),
+      ["session.update"],
+    );
+    assert.equal(ws.readyState, 3);
+    assert.equal(errors.length, close ? 0 : 1);
+  }
+});
+
+test("custom live speech sends only changed observations between the opening and final frames", async () => {
+  let frame = "data:image/jpeg;base64,AA==";
+  const { client, ws } = setup({
+    provider: "custom",
+    baseUrl: "http://localhost:8000/v1",
+    model: "example",
+    frame: async () => frame,
+  });
+  ws.open();
+  ws.emit("message", JSON.stringify({ type: "session.updated", session }));
+  client.speaking = client.generation;
+  const sample = async () => {
+    await client.prefetch(client.generation);
+    clearTimeout(client.refresh);
+  };
+  await sample();
+  client.uploadedAt -= 1000;
+  await sample();
+  frame = "data:image/jpeg;base64,AQ==";
+  await sample();
+  assert.deepEqual(
+    ws.sent
+      .filter((e) => e.type === "conversation.item.create")
+      .map((e) => e.item.content[0].image_url),
+    ["data:image/jpeg;base64,AA==", frame],
+  );
+  client.close();
+});
+
+test("a slow custom live connection stops instead of queueing stale microphone data", async () => {
+  const { client, ws, errors } = setup({
+    provider: "custom",
+    baseUrl: "http://localhost:8000/v1",
+    model: "example",
+  });
+  ws.open();
+  ws.emit("message", JSON.stringify({ type: "session.updated", session }));
+  await client.voiceReady();
+  ws.bufferedAmount = 2 * 1024 * 1024;
+  client.audio(Buffer.alloc(960));
+  assert.equal(ws.readyState, 3);
+  assert.equal(errors.length, 1);
+  assert.deepEqual(
+    ws.sent.map(({ type }) => type),
+    ["session.update"],
+  );
+});
 
 function setup(overrides = {}) {
   const errors = [];

@@ -126,6 +126,21 @@ test("a custom environment key only works with its matching API root", () => {
     assert.equal(key(config, { ...env, OPENSKY_CUSTOM_BASE_URL: base }), "");
 });
 
+test("live support must be checked again when a gateway's connection changes", () => {
+  const checked = { ...save({}, { key: "sample" }), customLive: true };
+  assert.equal(save(checked).customLive, true);
+  for (const changes of [
+    { model: "new-model" },
+    { baseUrl: root + "/other" },
+    { key: "replacement" },
+    { remove: true },
+  ]) {
+    const updated = save(checked, changes);
+    assert.equal(updated.customLive, undefined);
+    assert.equal(updated.autoListen, false);
+  }
+});
+
 test("a local gateway gets the transcript, tools and updated image, and cannot redirect the request", async (t) => {
   const requests = [];
   const server = createServer(async (req, res) => {

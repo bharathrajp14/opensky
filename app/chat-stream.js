@@ -135,7 +135,18 @@ function wholeMessage(result) {
   return message;
 }
 
-async function readMessage(response, signal, onText, label = "the model") {
+function usageTokens(usage) {
+  const total = usage?.total_tokens;
+  if (Number.isSafeInteger(total) && total >= 0) return total;
+}
+
+async function readMessage(
+  response,
+  signal,
+  onText,
+  label = "the model",
+  onUsage,
+) {
   const type = response.headers?.get?.("content-type") ?? "";
   if (!/^\s*text\/event-stream\s*(?:;|$)/i.test(type)) {
     signal?.throwIfAborted();
@@ -147,16 +158,26 @@ async function readMessage(response, signal, onText, label = "the model") {
       throw Error("Invalid response from " + label + ".");
     }
     signal?.throwIfAborted();
-    return wholeMessage(result);
+    const message = wholeMessage(result);
+    const tokens = usageTokens(result?.usage);
+    if (tokens !== undefined) onUsage?.(tokens);
+    return message;
   }
 
   const message = { role: "assistant", content: null };
-  let call, generation;
+  let call,
+    generation,
+    reported = false;
   for await (const chunk of events(response.body, signal)) {
     signal?.throwIfAborted();
     if (chunk?.error != null || chunk?.type === "error")
       throw Error("The model stream failed.");
     if (!Array.isArray(chunk?.choices)) invalid();
+    const tokens = usageTokens(chunk.usage);
+    if (!reported && tokens !== undefined) {
+      onUsage?.(tokens);
+      reported = true;
+    }
     if (!chunk.choices.length) continue; // usage only
     if (chunk.id != null) {
       generation ??= chunk.id;

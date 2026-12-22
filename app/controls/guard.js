@@ -401,7 +401,8 @@ class Guard {
   saw(frame, hands) {
     const { sights } = this;
     if (frame) this.newest = frame;
-    if (!frame || !this.access.focus || sights.has(frame)) return;
+    if (!frame || !this.access.focus) return;
+    if (sights.has(frame)) return sights.get(frame);
     const focus = this.focusedIn(hands).then((at) => {
       if (!at && sights.get(frame) === focus) sights.delete(frame);
       if (at) Object.assign(at, hands);
@@ -409,6 +410,7 @@ class Guard {
     });
     sights.set(frame, focus);
     if (sights.size > 3) sights.delete(sights.keys().next().value);
+    return focus;
   }
   // Bind the review to the exact control shown, even when several have
   // the same name. Never replace it with a new snapshot at this position.

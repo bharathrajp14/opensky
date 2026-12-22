@@ -128,6 +128,9 @@
 .reply > * + * {
   margin-top: 10px;
 }
+.turn > * + * {
+  margin-top: 4px;
+}
 .reply ol,
 .reply ul {
   padding-left: 22px;

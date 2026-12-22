@@ -35,7 +35,7 @@ video.muted = true;
 
 // The window is transparent, so it must never be larger than what is drawn.
 // Grow it before the bar grows and shrink it after, or the edges are cut off.
-let size = { width: 240, height: 42 },
+let size = { width: 240, height: 42, reply: false },
   shrink;
 const measure = document.createElement("canvas").getContext("2d");
 function wantedWidth() {
@@ -55,9 +55,12 @@ function wantedWidth() {
   );
 }
 function resize(width, height) {
-  if (width === size.width && height === size.height) return;
-  size = { width, height };
-  sky.send("resize", width, height);
+  const reply =
+    !lesson && !$("sheet").hidden && $("sheet").dataset.kind === "reply";
+  if (width === size.width && height === size.height && reply === size.reply)
+    return;
+  size = { width, height, reply };
+  sky.send("resize", width, height, reply);
 }
 function fit() {
   setRoom();
@@ -190,8 +193,22 @@ function inline(text) {
           : part,
     );
 }
-function reply(text) {
+function reply(text, history) {
   const node = h(".reply", { tabindex: "0", dir: "auto", lang: input.lang });
+  if (Array.isArray(history) && history.length >= 3) {
+    const turns = [...history, { role: "assistant", content: text }];
+    for (const { role, content } of turns) {
+      node.append(
+        h(
+          ".turn",
+          null,
+          h("b", null, role === "user" ? tr("You") : "Opensky"),
+          ...reply(content).children,
+        ),
+      );
+    }
+    return node;
+  }
   let list;
   for (const line of text.split("\n")) {
     const item = /^\s*(?:([-*•])|\d+[.)])\s+(.+)/.exec(line);
@@ -209,11 +226,18 @@ function reply(text) {
 }
 // Keep the scroll container and unchanged paragraphs while the answer grows.
 // Replacing the sheet on each update drops keyboard focus and text selection.
-function showReply(text) {
-  const next = reply(text);
+function showReply(text, history) {
+  const next = reply(text, history);
   const current = document.querySelector("#sheet .reply");
-  if (!current) return openSheet("reply", next);
+  const conversation = Array.isArray(history) && history.length >= 3;
+  if (!current) {
+    openSheet("reply", next);
+    if (conversation) next.scrollTop = next.scrollHeight;
+    return;
+  }
   const top = current.scrollTop;
+  const following =
+    conversation && current.scrollHeight - current.clientHeight - top <= 6;
   const focused = current.contains(document.activeElement);
   current.lang = next.lang;
   let index = 0;
@@ -225,7 +249,7 @@ function showReply(text) {
   while (current.children.length > index) current.lastChild.remove();
   if (focused && !current.contains(document.activeElement))
     current.focus({ preventScroll: true });
-  current.scrollTop = top;
+  current.scrollTop = following ? current.scrollHeight : top;
   refresh();
 }
 // A problem or a decision. The main process sends the words and names the
@@ -289,7 +313,7 @@ function fail(e) {
     right: { label: tr("OK"), act: "dismiss" },
   });
 }
-function finish({ kind, text, notice: problem }) {
+function finish({ kind, text, history, notice: problem }) {
   clearTimeout(startErrorTimer);
   if (kind === "notice") return notice(problem);
   if (kind === "paused") return show("paused", text);
@@ -304,7 +328,7 @@ function finish({ kind, text, notice: problem }) {
   }
   if (kind === "reply") {
     show(voice ? "listening" : "idle");
-    showReply(text);
+    showReply(text, history);
     return announce(text);
   }
   show("done", text);
@@ -480,10 +504,12 @@ async function listenOnOpen() {
   waiting = true;
   await beginVoice(true);
 }
-// Typing instead of speaking goes into the bar and stops listening.
+// Typing a new request cancels the previous turn before accepting the draft.
 function typeInstead(e) {
   const paused = mode === "paused";
-  if (!waiting && !paused && !(mode === "listening" && !said)) return;
+  const steering = mode === "working" && !lesson;
+  if (!waiting && !paused && !steering && !(mode === "listening" && !said))
+    return;
   if (e.metaKey || e.ctrlKey || e.altKey || [...e.key].length !== 1) return;
   if (e.key === " " && e.target.closest?.("button")) return;
   e.preventDefault();
@@ -492,8 +518,10 @@ function typeInstead(e) {
   if (!paused || voice) {
     const followUp =
       mode === "listening" && !busy && $("sheet").dataset.kind === "reply";
+    if (steering) closeSheet();
     reset();
-    if (followUp) sky.send("stop", "follow-up");
+    if (steering) sky.send("stop", "steer");
+    else if (followUp) sky.send("stop", "follow-up");
     else sky.send("stop");
   }
   input.value += e.key;
@@ -736,7 +764,8 @@ sky.on("ui", async (name, data) => {
       // A reply that is still being written.
       mode = "working";
       said = tr("Answering");
-      showReply(data);
+      if (typeof data === "string") showReply(data);
+      else showReply(data.text, data.history);
       break;
     }
     case "partial":
@@ -773,6 +802,8 @@ sky.on("ui", async (name, data) => {
       }
       break;
     case "reset":
+      if (mode === "working" && $("sheet").dataset.kind === "reply")
+        closeSheet();
       reset();
       break;
     case "release":

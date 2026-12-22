@@ -22,7 +22,7 @@
     "smoke": "node scripts/start.js scripts/smoke.js",
     "check": "prettier --check app scripts test design/*.html design/*.json package.json && node --test",
     "design": "node scripts/design.js",
-    "design:screens": "node scripts/start.js scripts/design-screens.js",
+    "design:screens": "node scripts/run-window.js design-screens",
     "audit:deps": "node scripts/check-dependencies.js && npm audit --include=dev --include=optional --include=peer --audit-level=moderate && npm audit signatures",
     "dist:linux": "electron-builder --linux AppImage --x64 --publish never --config.appImage.artifactName='Opensky-${version}-linux-x64.${ext}' && electron-builder --linux tar.gz --x64 --publish never",
     "test:chatgpt": "node scripts/start.js scripts/check-chatgpt.js",

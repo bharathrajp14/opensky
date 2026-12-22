@@ -609,6 +609,11 @@
       .win #dock {
         top: 10px;
       }
+      #dock.context-reply {
+        left: auto;
+        right: 7px;
+        transform: none;
+      }
       #dock .glass {
         background: var(--surface);
       }
@@ -3318,6 +3323,7 @@
         `<div class="bar glass ${st}" style="--w:${o.w || (st === "listen" ? 264 : 300)}">${img}${st === "listen" ? `<canvas class="rw"></canvas><span class="t"></span><button class="rnd stop" data-a="stop" aria-label="Stop">${I.stop}</button>` : st === "talk" ? `<span class="t caret">${txt}</span><canvas class="rw" style="width:76px"></canvas>` : st === "work" ? `<span class="t">${txt}</span><span class="st go"></span><button class="rnd stop" data-a="stop" aria-label="Stop">${I.stop}</button>` : st === "rec" ? `<span class="rdot"></span><span class="t">${txt}</span><button class="rnd stop" data-a="stop" aria-label="Stop recording">${I.stop}</button>` : st === "hold" ? `<span class="t">${txt}</span><button class="btn pri" data-m="${o.m || "work"}">${o.b || "Carry on"}</button>` : st === "miss" ? `<span class="t">${txt}</span><button class="rnd mic" data-a="mic" aria-label="Start listening">${I.mic}</button>` : st === "wait" ? `<span class="t">${txt}</span>${S.voice ? '<canvas class="rw" style="width:76px"></canvas>' : ""}<button class="rnd stop" data-a="stop" aria-label="Stop">${I.stop}</button>` : st === "ok" ? `<span class="t">${txt}</span><span class="st ok" style="margin-right:8px"></span>` : `<input class="t ask1" aria-label="Ask Opensky" placeholder="${txt || "Ask Opensky…"}" autocomplete="off" spellcheck="false">${o.close ? `<button class="rnd" data-m="${o.close}" aria-label="Close">${I.close}</button>` : ""}${o.gear ? `<button class="rnd gearb" data-a="settings" aria-label="Settings">${I.gear}</button>` : ""}<button class="rnd mic" data-a="mic" aria-label="Start listening">${I.mic}</button>`}</div>`;
       const dock = (h) => {
         const d = $("#dock");
+        d.classList.remove("context-reply");
         if (h == null) return d.classList.add("up");
         d.innerHTML = h;
         d.classList.remove("up");
@@ -3785,6 +3791,15 @@
                   "You’re <b>$205 over</b> this month. Nearly all of it is groceries and eating out.",
                 ),
               );
+            },
+            conversation: () => {
+              dock(
+                sheet(
+                  bar("idle", "Ask a follow-up…", { close: "hidden" }),
+                  '<div class="long" tabindex="0"><p><b>You</b><br>Which costs went over budget?</p><p><b>Opensky</b><br>Groceries and eating out.</p><p><b>You</b><br>By how much?</p><p><b>Opensky</b><br>Groceries are $142 over, and eating out is $141 over.</p></div>',
+                ),
+              );
+              $("#dock").classList.add("context-reply");
             },
             approve: () =>
               go(async () => {
@@ -4265,11 +4280,13 @@
                     "The most capable. Uses the most of your plan.",
                   ],
                 ]
-              : (
-                  PROV.find((x) => x[1] === S.ai)?.[2] || [
-                    [plain(S.model), "Runs on " + here() + "."],
-                  ]
-                ).map((m, i) => [m[0], m[1], i ? "" : "Suggested"]);
+              : S.ai === "Your server"
+                ? [[plain(S.model), "The one you chose"]]
+                : (
+                    PROV.find((x) => x[1] === S.ai)?.[2] || [
+                      [plain(S.model), "Runs on " + here() + "."],
+                    ]
+                  ).map((m, i) => [m[0], m[1], i ? "" : "Suggested"]);
           return page(
             "Your AI",
             `${link(S.ai, gpt ? "Signed in" : S.ai === "On-device AI" ? "On " + here() : "Key saved on " + here(), "Switch", 'data-pg="switch"')}<div class="lab">Model</div>${pick("model", l)}${
@@ -4287,7 +4304,7 @@
                     ),
                   )
                 : ""
-            }${S.liveOk ? line("Live conversation", S.live ? `Your voice and screen go to ${S.ai} while you talk` : "Follows along as you talk. Costs more.", sw(S.live, "live", "Live conversation")) : ""}`,
+            }${S.liveOk ? line("Live conversation", S.live ? `Your voice and screen go to ${S.ai} while you talk` : S.ai === "Your server" ? "Checks the selected model before sharing." : "Follows along as you talk. Costs more.", sw(S.live, "live", "Live conversation")) : ""}`,
           );
         },
         switch() {
@@ -4412,7 +4429,14 @@
         more() {
           return page(
             "More",
-            `${link("What you can say", "Quick commands that skip your AI", "", 'data-pg="cmds"')}${link("Instructions", "How Opensky should work with you", "", 'data-pg="inst"')}${line("One window only", S.set.one ? "Focus the window, open the bar with your shortcut and type “use this window”." : "Keep other windows out of view.", sw(S.set.one, "one", "One window only"))}${line("Slower mouse", "So you can follow along", sw(S.set.slow, "slow", "Slower mouse"))}${line("Share button names", "Helps your AI find things. Names can include private text.", sw(S.set.names, "names", "Share button names"))}${link("Updates", "Up to date", "", 'data-pg="upd"')}${link("Set up again", "", "", 'data-go="welcome"')}`,
+            `${link("What you can say", "Quick commands that skip your AI", "", 'data-pg="cmds"')}${link("Instructions", "How Opensky should work with you", "", 'data-pg="inst"')}${link("Performance", "Request speed and reported usage", "", 'data-pg="performance"')}${line("One window only", S.set.one ? "Focus the window, open the bar with your shortcut and type “use this window”." : "Keep other windows out of view.", sw(S.set.one, "one", "One window only"))}${line("Slower mouse", "So you can follow along", sw(S.set.slow, "slow", "Slower mouse"))}${line("Share button names", "Helps your AI find things. Names can include private text.", sw(S.set.names, "names", "Share button names"))}${link("Updates", "Up to date", "", 'data-pg="upd"')}${link("Set up again", "", "", 'data-go="welcome"')}`,
+          );
+        },
+        performance() {
+          return page(
+            "Performance",
+            `${line("Completed requests", "", "12")}${line("Cancelled requests", "", "2")}${line("Last request", "", "1.2 s")}${line("First answer text", "", "0.4 s")}${line("Median request", "", "0.9 s")}${line("95th percentile", "", "1.8 s")}${line("Reported tokens", "", "4,320")}<p class="tip">Since Opensky opened. Some servers don’t report usage. Check your provider for charges.</p>`,
+            "more",
           );
         },
         cmds() {
@@ -5761,6 +5785,21 @@
               () => mode("reply"),
             ],
             [
+              "bar-context-reply",
+              "Contextual reply",
+              "Opens on the side with room for the answer and leaves the highlighted information visible. Close clears it.",
+              () => {
+                mode("reply");
+                $("#dock").classList.add("context-reply");
+              },
+            ],
+            [
+              "bar-conversation",
+              "Conversation",
+              "Shows the recent questions and answers in one scrolling reply. Close ends the session.",
+              () => mode("conversation"),
+            ],
+            [
               "bar-long",
               "Long reply",
               "Grows to a limit, then scrolls.",
@@ -5888,6 +5927,21 @@
               },
             ],
             [
+              "settings-ai-custom-live",
+              "Live conversation with your server",
+              "Off until the selected model confirms live support. If the check fails, the switch stays off.",
+              () => {
+                Object.assign(S, {
+                  ai: "Your server",
+                  model: "Selected vision model",
+                  live: false,
+                  liveOk: true,
+                  pair: ["Selected vision model", "Selected vision model"],
+                });
+                sett("ai");
+              },
+            ],
+            [
               "settings-switch",
               "Switch AI",
               "The same four ways as setup.",
@@ -6001,6 +6055,12 @@
               "What you can say",
               "Examples to copy, not a manual.",
               () => sett("cmds"),
+            ],
+            [
+              "settings-performance",
+              "Performance",
+              "Shows local timings and the usage reported so far by your server.",
+              () => sett("performance"),
             ],
             [
               "settings-instructions",

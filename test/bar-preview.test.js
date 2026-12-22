@@ -181,6 +181,23 @@ test("one click dismisses a completed reply and leaves the next question usable"
   assert.deepEqual(sent, [["hide"], ["command", "What was the total?"]]);
 });
 
+test("multiple conversation turns are shown with the streaming answer", async () => {
+  const { ui, get, text } = loadBar();
+  const history = [
+    { role: "user", content: "Which is quicker?" },
+    { role: "assistant", content: "The train." },
+    { role: "user", content: "Why?" },
+  ];
+  await ui("answering", { text: "Fewer", history });
+  assert.match(
+    text("sheet"),
+    /YouWhich is quicker\?OpenskyThe train\.YouWhy\?OpenskyFewer/,
+  );
+  await ui("end", { kind: "reply", text: "Fewer stops.", history });
+  assert.match(text("sheet"), /YouWhy\?OpenskyFewer stops\./);
+  assert.equal(get("prompt").placeholder, "Ask a follow-up…");
+});
+
 test("reply dismissal never replaces Stop or acts on a newer sheet", async () => {
   const { ui, get, sent } = loadBar();
   const close = get("close-reply");
@@ -1014,6 +1031,22 @@ test("the bar takes a new request after someone took over", async () => {
   heard.key({ key: "h", target: {}, preventDefault() {} });
   assert.equal(heard.get("prompt").value, "h");
   assert.deepEqual(heard.sent, [["stop"]]);
+});
+
+test("typing during work cancels the current request and keeps the new draft", async () => {
+  const bar = loadBar();
+  await bar.ui("busy", true);
+  await bar.ui("answering", "An incomplete answer");
+  assert.equal(bar.get("stop").hidden, false);
+  bar.key({ key: "N", target: {}, preventDefault() {} });
+  assert.deepEqual(bar.sent, [["stop", "steer"]]);
+  assert.equal(bar.get("prompt").hidden, false);
+  assert.equal(bar.get("prompt").value, "N");
+  assert.equal(bar.get("sheet").hidden, true);
+  await bar.ui("reset");
+  bar.get("prompt").value += "o, explain instead";
+  await bar.submit();
+  assert.deepEqual(bar.sent.at(-1), ["command", "No, explain instead"]);
 });
 
 test("one-window requests discard a screen track or an unidentifiable stream before drawing", async () => {

@@ -53,6 +53,10 @@ Only connect to a server you trust to see your screen and suggest desktop action
 
 Enter a key when you connect your server, if it needs one, or set both `OPENSKY_CUSTOM_BASE_URL` and `OPENSKY_CUSTOM_API_KEY` before starting Opensky. The environment key takes precedence only at the matching API root. Opensky never borrows a key from another provider. Changing the host, port, scheme or path clears the previous saved key and turns off automatic listening. A trailing slash makes no difference.
 
+**Live conversation** for a custom server is off by default. Turning it on opens the server’s Realtime WebSocket at the configured API root, with the same credentials and without following redirects. It checks session capabilities and sends a synthetic two-color picture and a fixed question. The check cannot perform desktop input. A confirmed session receives microphone audio while listening and changing screen images during speech and action requests. Stop ends sharing. The setting clears when the server, selected model or credentials change. Realtime mode is unavailable with One window only.
+
+The Performance page keeps only request counts, elapsed times and token totals reported by a server in memory while Opensky runs. It collects no requests, replies, images, audio or credentials. Some streaming responses finish before a usage report arrives, so reported tokens can be incomplete and cannot establish billing.
+
 ### Local connections
 
 The Windows build bundles the multilingual Whisper Small Q5 model for Tanglish alongside Base Q5. The build downloads both from the same pinned whisper.cpp model repository and checks each SHA-256 digest again at packaging. The selected language uses the existing preferences file. Romanization for local “Type” commands runs in memory. A second Tamil transcription, when needed, uses the same loopback server and cancellation signal.

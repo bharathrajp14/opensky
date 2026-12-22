@@ -399,6 +399,37 @@ const korean = {
     "이 버전의 Opensky에는 로컬 모델이 포함되어 있지 않습니다.",
   "I couldn’t locate that control.": "해당 항목을 찾을 수 없습니다.",
   "Ask a follow-up…": "이어서 질문하기…",
+  You: "나",
+  "Spoken request": "음성 요청",
+  Performance: "성능",
+  "Request speed and reported usage": "요청 속도 및 보고된 사용량",
+  "Completed requests": "완료된 요청",
+  "Cancelled requests": "취소된 요청",
+  "Last request": "마지막 요청",
+  "First answer text": "첫 응답 텍스트",
+  "Median request": "요청 시간 중앙값",
+  "95th percentile": "95번째 백분위수",
+  "Reported tokens": "보고된 토큰",
+  Unknown: "알 수 없음",
+  "Since Opensky opened. Some servers don’t report usage. Check your provider for charges.":
+    "Opensky를 연 이후의 기록입니다. 일부 서버는 사용량을 보고하지 않습니다. 요금은 제공업체에서 확인하세요.",
+  "Checks the selected model before sharing.":
+    "공유하기 전에 선택한 모델을 확인합니다.",
+  "Your server didn’t confirm live conversation support.":
+    "서버에서 실시간 대화 지원을 확인하지 못했습니다.",
+  "Your server doesn’t support this live conversation.":
+    "서버에서 이 실시간 대화를 지원하지 않습니다.",
+  "Your server refused the live connection.":
+    "서버가 실시간 연결을 거부했습니다.",
+  "Your server couldn’t open a live connection.":
+    "서버에 실시간으로 연결할 수 없습니다.",
+  "Your server reported a live conversation error.":
+    "서버에서 실시간 대화 오류를 보고했습니다.",
+  "Your server’s live response was interrupted.":
+    "서버의 실시간 응답이 중단되었습니다.",
+  "Turn off Live conversation first.": "먼저 실시간 대화를 끄세요.",
+  "Turn off One window only before starting a live conversation.":
+    "실시간 대화를 시작하기 전에 한 창만 옵션을 끄세요.",
   Send: "보내기",
   "That didn’t work": "잘되지 않았습니다",
   OK: "확인",
@@ -1264,6 +1295,33 @@ const simplifiedChinese = {
     "此版本的 Opensky 不包含本地模型。",
   "I couldn’t locate that control.": "找不到该控件。",
   "Ask a follow-up…": "继续提问…",
+  You: "你",
+  "Spoken request": "语音请求",
+  Performance: "性能",
+  "Request speed and reported usage": "请求速度和报告的用量",
+  "Completed requests": "已完成的请求",
+  "Cancelled requests": "已取消的请求",
+  "Last request": "上次请求",
+  "First answer text": "首段回复文本",
+  "Median request": "请求时间中位数",
+  "95th percentile": "第 95 百分位",
+  "Reported tokens": "报告的词元数",
+  Unknown: "未知",
+  "Since Opensky opened. Some servers don’t report usage. Check your provider for charges.":
+    "自 Opensky 打开以来的记录。部分服务器不报告用量。费用请向服务商查询。",
+  "Checks the selected model before sharing.": "共享前检查所选模型。",
+  "Your server didn’t confirm live conversation support.":
+    "服务器未确认支持实时对话。",
+  "Your server doesn’t support this live conversation.":
+    "你的服务器不支持此实时对话。",
+  "Your server refused the live connection.": "你的服务器拒绝了实时连接。",
+  "Your server couldn’t open a live connection.": "无法建立实时连接。",
+  "Your server reported a live conversation error.":
+    "你的服务器报告实时对话错误。",
+  "Your server’s live response was interrupted.": "服务器的实时回复已中断。",
+  "Turn off Live conversation first.": "请先关闭实时对话。",
+  "Turn off One window only before starting a live conversation.":
+    "开始实时对话前，请先关闭仅限一个窗口。",
   Send: "发送",
   "That didn’t work": "没有成功",
   "Recording, {now} of {total}": "正在录制，{now} / {total}",
@@ -2166,6 +2224,33 @@ const traditionalChinese = {
     "此版本的 Opensky 不包含本機模型。",
   "I couldn’t locate that control.": "找不到該控制項。",
   "Ask a follow-up…": "繼續提問…",
+  You: "你",
+  "Spoken request": "語音請求",
+  Performance: "效能",
+  "Request speed and reported usage": "請求速度及回報的用量",
+  "Completed requests": "已完成的請求",
+  "Cancelled requests": "已取消的請求",
+  "Last request": "上次請求",
+  "First answer text": "首段回覆文字",
+  "Median request": "請求時間中位數",
+  "95th percentile": "第 95 百分位數",
+  "Reported tokens": "回報的權杖數",
+  Unknown: "未知",
+  "Since Opensky opened. Some servers don’t report usage. Check your provider for charges.":
+    "自 Opensky 開啟後的記錄。部分伺服器不回報用量。費用請向服務供應商查詢。",
+  "Checks the selected model before sharing.": "分享前檢查所選模型。",
+  "Your server didn’t confirm live conversation support.":
+    "伺服器未確認支援即時對話。",
+  "Your server doesn’t support this live conversation.":
+    "你的伺服器不支援此即時對話。",
+  "Your server refused the live connection.": "你的伺服器拒絕了即時連線。",
+  "Your server couldn’t open a live connection.": "無法建立即時連線。",
+  "Your server reported a live conversation error.":
+    "你的伺服器回報即時對話錯誤。",
+  "Your server’s live response was interrupted.": "伺服器的即時回覆已中斷。",
+  "Turn off Live conversation first.": "請先關閉即時對話。",
+  "Turn off One window only before starting a live conversation.":
+    "開始即時對話前，請先關閉僅限一個視窗。",
   Send: "傳送",
   "That didn’t work": "沒有成功",
   "Recording, {now} of {total}": "正在錄製，{now} / {total}",

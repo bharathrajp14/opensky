@@ -2,7 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { readMessage } = require("../app/chat-stream");
 const { OpenRouter } = require("../app/openrouter");
-const { Vercel } = require("../app/vercel");
+const { CustomGateway, Vercel } = require("../app/vercel");
 
 const headers = { "Content-Type": "Text/Event-Stream ; charset=utf-8" };
 const response = (data) => new Response(data, { headers });
@@ -43,6 +43,32 @@ test("non-streaming gateways keep complete JSON and headerless mocks", async () 
   assert.deepEqual(await readMessage(Response.json(payload)), message);
   assert.equal(await readMessage({ json: async () => payload }), message);
   assert.equal(await readMessage({ json: async () => ({}) }), undefined);
+});
+
+test("reports available token counts once without waiting for stream closure", async () => {
+  const usage = [];
+  const collect = (tokens) => usage.push(tokens);
+  const message = { role: "assistant", content: "Hello" };
+  await readMessage(
+    Response.json({ choices: [{ message }], usage: { total_tokens: 12 } }),
+    undefined,
+    undefined,
+    "model",
+    collect,
+  );
+  await readMessage(
+    response(
+      event({ choices: [], usage: { total_tokens: -1 } }) +
+        event({ choices: [], usage: { total_tokens: 7 } }) +
+        event({ choices: [], usage: { total_tokens: 7 } }) +
+        delta({ content: "Hello" }, "stop"),
+    ),
+    undefined,
+    undefined,
+    "model",
+    collect,
+  );
+  assert.deepEqual(usage, [12, 7]);
 });
 
 test("an empty reply cannot hide an error or invalid choice metadata", async () => {
@@ -283,7 +309,7 @@ test("oversized streams stop before buffering an unterminated event", async () =
   assert.equal(stream.cancelled, 1);
 });
 
-for (const Provider of [OpenRouter, Vercel]) {
+for (const Provider of [OpenRouter, Vercel, CustomGateway]) {
   test(
     Provider.label + " runs a finished call before EOF and sends a fresh frame",
     async () => {
@@ -297,6 +323,7 @@ for (const Provider of [OpenRouter, Vercel]) {
       const client = new Provider(
         "test",
         {
+          baseUrl: "http://127.0.0.1:8000/v1",
           model: "example",
           preferences: "",
           arm() {},

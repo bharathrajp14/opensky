@@ -124,6 +124,7 @@ class Gemini {
     );
     this.rate = this.wire.rate;
     this.seen = new Set();
+    this.history = [];
   }
   async voiceReady() {
     await this.connect();
@@ -326,6 +327,7 @@ class Gemini {
   async ask(text) {
     if (this.closed) return;
     const turn = this.begin();
+    turn.question = text;
     turn.preparing = true;
     await this.connect();
     if (this.turn !== turn) return;
@@ -441,6 +443,18 @@ class Gemini {
       turn.controller.abort();
       this.turn = null;
       clearTimeout(this.timer);
+      if (turn.reply.trim())
+        this.history = [
+          ...this.history,
+          {
+            role: "user",
+            content:
+              turn.heard ||
+              turn.question ||
+              (this.tr?.("Spoken request") ?? "Spoken request"),
+          },
+          { role: "assistant", content: turn.reply.trim() },
+        ].slice(-8);
       this.done(turn.reply.trim() || "Done");
       this.renewIfIdle();
     }
@@ -604,6 +618,7 @@ class Gemini {
     this.turn?.controller.abort();
     this.closed = true;
     this.turn = null;
+    this.history = [];
     this.disconnect();
     this.handle = null;
   }

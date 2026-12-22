@@ -250,7 +250,7 @@ const pages = {
         detail: tr("The one you chose"),
       });
     const pair = livePair(prefs.provider);
-    const live = isLive(prefs.provider);
+    const live = isLive(prefs.provider) || prefs.customLive === true;
     const name = tr(serviceName(prefs.provider));
     return [
       section(
@@ -293,16 +293,19 @@ const pages = {
             attempt((value) => set("speed", value)),
           ),
         ),
-      pair &&
+      (pair || prefs.provider === "custom") &&
         toggles(
           tr("Live conversation"),
           live
             ? tr("Your voice and screen go to {service} while you talk", {
                 service: name,
               })
-            : tr("Follows along as you talk. Costs more."),
+            : prefs.provider === "custom"
+              ? tr("Checks the selected model before sharing.")
+              : tr("Follows along as you talk. Costs more."),
           live,
           attempt((on) => {
+            if (prefs.provider === "custom") return set("customLive", on);
             const next = on ? pair.live : pair.quiet;
             return connect(next.connection, next.id);
           }),
@@ -557,6 +560,11 @@ const pages = {
         tr("Instructions"),
         tr("How Opensky should work with you"),
       ),
+      section(
+        "performance",
+        tr("Performance"),
+        tr("Request speed and reported usage"),
+      ),
       prefs.screens?.length > 0 &&
         h(".lab", null, tr("Screen to share until you quit")),
       prefs.screens?.length > 0 &&
@@ -618,6 +626,41 @@ const pages = {
         sky.invoke("openSetup", "welcome").catch(fail),
       ),
     ];
+  },
+  performance() {
+    const render = (stats = {}) => {
+      const count = (n) =>
+        Number.isFinite(n) ? n.toLocaleString() : tr("Unknown");
+      const seconds = (n) =>
+        Number.isFinite(n)
+          ? (n / 1000).toLocaleString(undefined, {
+              maximumFractionDigits: 2,
+            }) + " s"
+          : tr("Unknown");
+      return [
+        row(tr("Completed requests"), "", count(stats.completed)),
+        row(tr("Cancelled requests"), "", count(stats.cancelled)),
+        row(tr("Last request"), "", seconds(stats.lastMs)),
+        row(tr("First answer text"), "", seconds(stats.firstTextMs)),
+        row(tr("Median request"), "", seconds(stats.medianMs)),
+        row(tr("95th percentile"), "", seconds(stats.p95Ms)),
+        row(tr("Reported tokens"), "", count(stats.reportedTokens)),
+        tip(
+          tr(
+            "Since Opensky opened. Some servers don’t report usage. Check your provider for charges.",
+          ),
+        ),
+      ];
+    };
+    const content = h("div", null, ...render(prefs.performanceStats));
+    sky
+      .invoke("settings")
+      .then((fresh) => {
+        if (page === "performance")
+          content.replaceChildren(...render(fresh.performanceStats));
+      })
+      .catch(fail);
+    return [content];
   },
   commands() {
     const own = prefs.languages.find((l) => l.id === prefs.language)?.examples;
@@ -703,6 +746,7 @@ const titles = {
   shortcut: ["Shortcut", "main"],
   more: ["More", "main"],
   commands: ["What you can say", "more"],
+  performance: ["Performance", "more"],
   instructions: ["Instructions", "more"],
   updates: ["Updates", "more"],
 };

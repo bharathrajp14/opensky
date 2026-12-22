@@ -11,10 +11,11 @@ async function checkOverlayPixels(page) {
     scale: 1,
   });
   try {
-    assert.deepEqual(
-      await run("[innerWidth, innerHeight, devicePixelRatio]"),
-      [1707, 960, 1.5],
+    const [width, height, scale] = await run(
+      "[innerWidth, innerHeight, devicePixelRatio]",
     );
+    assert.deepEqual([width, height], [1707, 960]);
+    assert(Math.abs(scale - 1.5) < 1e-6);
     for (const [x, y, px, py] of [
       [790, 10, 2022, 14],
       [500, 500, 1280, 720],

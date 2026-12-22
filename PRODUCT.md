@@ -75,7 +75,7 @@ Some topics have their own document, and this guide links to it instead of repea
 | [ChatGPT](#your-ai) | ✅ | 🟡 | 🟡 | Mac and Windows get the connector installed for them. On Linux, people install Codex themselves |
 | [Private AI on this computer](#your-ai) | ✅ | 🟡 | ➖ | Not measured yet on a PC without a graphics card. Linux can use [its own server](docs/local.md) |
 | [API keys and your own server](#your-ai) | ✅ | ✅ | ✅ | |
-| [Live conversation](#your-ai) | ✅ | ✅ | ✅ | Google, OpenAI and OpenRouter keys |
+| [Live conversation](#your-ai) | ✅ | ✅ | ✅ | Google, OpenAI, OpenRouter and compatible custom servers |
 | [Speech included in the app](#voice) | ✅ | 🟡 | ➖ | On Linux, [add Whisper](docs/local.md#add-voice-with-whisper) or let the AI hear you |
 | [Built-in commands](#built-in-commands) | ✅ | ✅ | ✅ | niri and Sway only have four |
 | [Its own pointer](#clicking-and-typing) | ✅ | ✅ | ➖ | On Linux it moves your real pointer. On Windows 10 its pointer blinks |
@@ -243,7 +243,13 @@ Opensky doesn’t have an AI of its own. You choose one, and you can change it w
 
 **Two ways to talk to an AI.** Normally, your AI gets text and a picture of your screen only when you ask for something. In a **live conversation** it hears you directly and follows along until you stop. That feels quicker and costs more, and your voice goes to that company.
 
+With **Connect your own server**, Opensky requests streaming replies. It displays the answer as it arrives and can check a completed desktop tool call as soon as the server reports that the call is finished. Servers that return a complete JSON response still work. An unfinished or rejected tool call cannot send input.
+
+In **Settings → Your AI → Live conversation**, a custom server that supports the OpenAI-compatible Realtime protocol can be used for live interaction. Before the switch turns on, the selected server must confirm text output, 24 kHz audio and the desktop tool, then answer a question about a tiny sample picture. This check works with compatible local and remote servers. The microphone streams while listening, and Opensky sends changed screen pictures up to once a second during speech and a final observation before acting. A failed check keeps the switch off. Switching model or server clears the live setting.
+
 **Follow-up questions.** With an API key, ChatGPT or your own server, Opensky remembers the conversation while the connection is open. With a key or your own server, that’s the last four questions and answers. If you ask in English about something it just said, it can answer from memory without another picture of your screen.
+
+On supported request-and-response connections, multiple questions and answers appear together in the scrolling reply. The visible history comes from the active model session.
 
 With the local vision model or your own server, type a follow-up while a spoken request’s answer is visible. The first letter ends listening and sharing. Recent messages stay in memory for 90 seconds of inactivity. Short questions like “Why?” and “Tell me more” use that conversation without a new picture or desktop tools. A question about what’s on screen gets a fresh view. Stop or hiding the bar ends the session.
 
@@ -381,6 +387,8 @@ Press <kbd>Ctrl</kbd> + <kbd>Space</kbd> (<kbd>⌃</kbd> <kbd>Space</kbd> on a M
 | **BAR-6** | If something goes wrong, your request is kept, so you don’t have to say it again. |
 | **BAR-7** | Everything in it works with the keyboard and has a name for screen readers. Holding Enter to send a typed request submits it once. Only a fresh press can start or stop listening. |
 | **BAR-8** | The bar, the pointer and questions stay above other windows, also above a full-screen one and the taskbar. |
+| **BAR-9** | While working, typing a new request in the bar cancels the old turn before the first letter goes into the new draft. An unfinished answer is cleared and no later action from the old turn may run. The new request needs its own submission. |
+| **BAR-10** | Replies use a corner of the bar’s display, preferring the right when it can avoid the pointed or focused area and cursor. The reply keeps its corner while it grows. Closing it restores the compact anchor. Dragging the bar chooses its position for the rest of the running app. |
 
 ### Screens
 
@@ -399,6 +407,10 @@ Press <kbd>Ctrl</kbd> + <kbd>Space</kbd> (<kbd>⌃</kbd> <kbd>Space</kbd> on a M
 <td align="center" width="33%"><img src="design/screens/bar-long.jpg" width="280" alt="Long reply"><br>Long reply<br><code>bar-long</code></td>
 <td align="center" width="33%"><img src="design/screens/bar-paused.jpg" width="280" alt="Paused"><br>Paused<br><code>bar-paused</code></td>
 <td align="center" width="33%"><img src="design/screens/bar-missed.jpg" width="280" alt="Didn’t catch that"><br>Didn’t catch that<br><code>bar-missed</code></td>
+</tr>
+<tr>
+<td align="center" width="33%"><img src="design/screens/bar-context-reply.jpg" width="280" alt="Contextual reply"><br>Contextual reply<br><code>bar-context-reply</code></td>
+<td align="center" width="33%"><img src="design/screens/bar-conversation.jpg" width="280" alt="Conversation"><br>Conversation<br><code>bar-conversation</code></td>
 </tr>
 </table>
 
@@ -869,6 +881,7 @@ Settings open inside the bar, one page at a time. If you move the bar to a short
 | **Open at login** | Whether it starts with your computer | Off |
 | **More → What you can say** | Nothing. It’s a list to try | |
 | **More → Instructions** | Up to 3,000 characters that go with every request | Empty |
+| **More → Performance** | Request timings, completed and cancelled counts, and token counts when reported | Since Opensky opened |
 | **More → Screen to share until you quit** | Which display Opensky sees, marks and records on a Mac or Windows with multiple displays | Main screen |
 | **More → One window only** | Limit typed requests to one window on Mac, Windows or X11. Open the bar with the shortcut from that window and type `use this window` | Off |
 | **More → Slower mouse** | Moves slowly, so you can follow along | Off |
@@ -895,10 +908,12 @@ Settings open inside the bar, one page at a time. If you move the bar to a short
 <td align="center" width="33%"><img src="design/screens/settings.jpg" width="280" alt="Settings"><br>Settings<br><code>settings</code></td>
 <td align="center" width="33%"><img src="design/screens/settings-ai.jpg" width="280" alt="Your AI"><br>Your AI<br><code>settings-ai</code></td>
 <td align="center" width="33%"><img src="design/screens/settings-ai-google.jpg" width="280" alt="Your AI with a Google key"><br>Your AI with a Google key<br><code>settings-ai-google</code></td>
+<td align="center" width="33%"><img src="design/screens/settings-ai-custom-live.jpg" width="280" alt="Live conversation with your server"><br>Live conversation with your server<br><code>settings-ai-custom-live</code></td>
 </tr>
 <tr>
 <td align="center" width="33%"><img src="design/screens/settings-switch.jpg" width="280" alt="Switch AI"><br>Switch AI<br><code>settings-switch</code></td>
 <td align="center" width="33%"><img src="design/screens/settings-more.jpg" width="280" alt="More"><br>More<br><code>settings-more</code></td>
+<td align="center" width="33%"><img src="design/screens/settings-performance.jpg" width="280" alt="Performance"><br>Performance<br><code>settings-performance</code></td>
 <td align="center" width="33%"><img src="design/screens/settings-instructions.jpg" width="280" alt="Instructions"><br>Instructions<br><code>settings-instructions</code></td>
 </tr>
 <tr>

@@ -4,17 +4,14 @@
 //   npm run design:screens -- --boards DIR also makes contact sheets in DIR
 const { app, BrowserWindow } = require("electron");
 const fs = require("node:fs");
-const os = require("node:os");
 const path = require("node:path");
 const { file, read, screens } = require("./design");
 
-const args = process.argv.slice(2);
+const [profile, ...args] = process.argv.slice(2);
 const flag = args.indexOf("--boards");
 const boards = flag >= 0 ? path.resolve(args.splice(flag, 2)[1]) : "";
 const wanted = args.filter((arg) => !arg.startsWith("-"));
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const profile = fs.mkdtempSync(path.join(os.tmpdir(), "opensky-design-"));
-
 app.setPath("userData", profile);
 app.commandLine.appendSwitch("force-device-scale-factor", "2");
 app.commandLine.appendSwitch("force-color-profile", "srgb");
@@ -117,6 +114,5 @@ app.whenReady().then(async () => {
     console.error(error);
     code = 1;
   }
-  fs.rmSync(profile, { recursive: true, force: true });
   app.exit(code);
 });
