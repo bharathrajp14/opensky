@@ -1,7 +1,11 @@
 // A new desktop frame can drown out a correction to the previous answer.
 // Recognize only explicit conversation cues. An ambiguous follow-up, a visual
 // question or a request to act still goes through the normal desktop path.
+const revision =
+  /^(?:(?:can|could) you |please )?(?:make (?:it|that) (?:shorter|longer|more formal|simpler)|(?:translate (?:it|that) (?:in)?to|change (?:it|that) back to) (?:tamil|english|telugu|hindi|tanglish))[?!.]*$/;
 const followUps = [
+  revision,
+  /^what did we just do[?!.]*$/,
   /^(?:why|how come|why is that|what do you mean(?: by that)?)[?!.]*$/,
   /^(?:(?:can|could) you |please )?(?:tell me more|explain that|give me an example|say that again|summarize that)[?!.]*$/,
   /^(?:what|which (?:one|option|name)) did (?:i|you|we) (?:just |originally )?(?:say|ask|mean|mention|choose|pick|recommend|call|decide|discuss)\b/,
@@ -43,4 +47,4 @@ function conversation(text, history, preferences) {
     { role: "user", content: text },
   ];
 }
-module.exports = { conversation };
+module.exports = { conversation, revision };

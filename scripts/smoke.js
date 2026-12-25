@@ -1495,7 +1495,7 @@ app
             driver.typing = () => false;
             screen.getCursorScreenPoint = () => ({ x: 1, y: 1 });
             speak();
-            await check('said === "Working"');
+            await check('said === "Transcribing locally…"');
             secondLaunch([], false);
             assert(bar.isFocused());
             await check(

@@ -433,6 +433,39 @@ function withWhisper(recognize, Transport = VisionOnly) {
   };
   return { bot, events, signals, push };
 }
+test("local voice can launch a listed app while ChatGPT is connecting", async () => {
+  const { bot, events, push } = withWhisper(
+    () => "Open the browser.",
+    class extends Mock {
+      account() {
+        return new Promise(() => {});
+      }
+    },
+  );
+  let listening = false;
+  bot.voiceReady().then(() => {
+    listening = true;
+  });
+  await tick();
+  assert.equal(listening, true);
+  push(12, true);
+  push(60);
+  await tick();
+  assert.deepEqual(events[0], [{ action: "open", text: "browser" }]);
+  assert(!events.includes("frame"));
+  bot.close();
+});
+
+test("a silent ChatGPT turn expires and rejects late actions", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { bot, events } = client();
+  await bot.ask("show me");
+  t.mock.timers.tick(60001);
+  assert.equal(bot.closed, true);
+  await bot.receive(tool);
+  assert.deepEqual(events, ["frame", "ChatGPT timed out. Try again."]);
+});
+
 test("ChatGPT explains unrecognized local speech without sending a turn", async () => {
   const { bot, events, push } = withWhisper(() => "[BLANK_AUDIO]");
   const { translate } = require("../app/i18n");
@@ -1010,3 +1043,119 @@ test("ChatGPT routes numbered Whisper commands locally", async () => {
   assert.deepEqual(events, ["Local: Show numbers"]);
   assert(!bot.server.messages.some((m) => m.method === "turn/start"));
 });
+
+test("ChatGPT follows up from a completed answer without a frame or desktop tools", async () => {
+  const { bot, events } = client();
+  await bot.ask("Draft a leave letter");
+  await bot.receive({
+    method: "item/agentMessage/delta",
+    params: { threadId: "test", turnId: "turn", delta: "Sample letter" },
+  });
+  await bot.receive({
+    method: "turn/completed",
+    params: { threadId: "test", turn: { id: "turn", status: "completed" } },
+  });
+  await bot.ask("Make it shorter.");
+  assert.deepEqual(events, ["frame", "Sample letter"]);
+  assert.deepEqual(
+    bot.server.messages.at(-1).p.input.map((i) => i.type),
+    ["text"],
+  );
+  await bot.receive(tool);
+  assert.equal(bot.server.messages.at(-1).result.success, false);
+  assert.deepEqual(events, ["frame", "Sample letter"]);
+  bot.close();
+  assert.deepEqual(bot.history, []);
+});
+
+test("a ChatGPT launch returns a fresh view before any dependent typing", async () => {
+  const { bot, events } = client();
+  const open = { action: "open", text: "notepad", effect: "none" };
+  const type = { action: "type", text: "Example", effect: "none" };
+  await bot.ask("Write a note");
+  await bot.receive(desktopCall(1, open, type));
+  assert.deepEqual(events, ["frame", [open], "frame"]);
+  assert.match(
+    bot.server.messages.at(-1).result.contentItems[0].text,
+    /skipped/,
+  );
+  await bot.receive(desktopCall(2, type));
+  await bot.receive({
+    method: "item/agentMessage/delta",
+    params: { threadId: "test", turnId: "turn", delta: "Draft written" },
+  });
+  await bot.receive({
+    method: "turn/completed",
+    params: { threadId: "test", turn: { id: "turn", status: "completed" } },
+  });
+  await bot.ask("Make it shorter.");
+  assert.equal(events.at(-1), "frame");
+  bot.close();
+});
+test("ChatGPT drops an interrupted observation before accepting a replacement", async () => {
+  const pending = Promise.withResolvers();
+  let reads = 0;
+  const { bot, events } = client(Mock, {
+    frame: () => (++reads === 1 ? pending.promise : "new"),
+  });
+  const old = bot.ask("First task");
+  await tick();
+  bot.interrupt();
+  await bot.ask("Replacement");
+  pending.resolve("old");
+  await old;
+  assert.deepEqual(
+    bot.server.messages
+      .filter((m) => m.method === "turn/start")
+      .map((m) => m.p.input.at(-1).text),
+    ["Replacement"],
+  );
+  assert.deepEqual(events, []);
+  bot.close();
+});
+
+test("an invalid ChatGPT close-up asks for one correction without dispatching input", async () => {
+  const { bot, events } = client(Mock, {
+    frame: async () => screenshot("blue"),
+    zoom: async () => assert.fail("invalid crop"),
+  });
+  await bot.ask("Read a result");
+  const wrong = { action: "zoom", x: 0, y: 0, w: 750, h: 100, effect: "none" };
+  await bot.receive(desktopCall(1, wrong));
+  const response = bot.server.messages.at(-1).result;
+  assert.equal(response.success, false);
+  assert.match(response.contentItems[0].text, /500/);
+  assert.deepEqual(events, []);
+  await assert.rejects(bot.receive(desktopCall(2, wrong)), /Invalid region/);
+  bot.close();
+});
+
+test(
+  "Windows ChatGPT wheel input leaves overlap for verification and discards dependent clicks",
+  { skip: process.platform !== "win32" },
+  async () => {
+    const { bot, events } = client();
+    await bot.ask("Read the next listings");
+    const scroll = {
+      action: "scroll",
+      x: 400,
+      y: 600,
+      dy: 1200,
+      effect: "none",
+    };
+    await bot.receive(
+      desktopCall(1, scroll, {
+        action: "click",
+        x: 200,
+        y: 300,
+        effect: "none",
+      }),
+    );
+    assert.deepEqual(events, ["frame", [{ ...scroll, dy: 240 }], "frame"]);
+    assert.match(
+      bot.server.messages.at(-1).result.contentItems[0].text,
+      /scroll/,
+    );
+    bot.close();
+  },
+);

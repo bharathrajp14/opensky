@@ -172,8 +172,23 @@ async function foreground(
 // Notepad can repeat the last VK_PACKET character in a burst. Give the
 // receiving window time to process each code point, including surrogate pairs.
 // The caller must supply the window selected before any approval wait.
-async function typeWindowsText(text, driver, check, delay, target) {
-  for (const character of text) {
+async function typeWindowsText(
+  text,
+  driver,
+  check,
+  delay,
+  target,
+  { notepad = false } = {},
+) {
+  const editor = notepad && target && driver.notepadEditor?.(target);
+  // Preserve key-by-key cancellation elsewhere. A recognized editor can
+  // accept short literal runs without the asynchronous Unicode key queue.
+  if (notepad) text = text.replace(/\r?\n/g, "\r");
+  if (editor && text.includes("\0")) throw Error("Invalid text");
+  const parts = editor ? (text.match(/[^\r]{1,24}|\r/gu) ?? []) : text;
+  const small = editor && /^[^\p{Cc}]{1,3}$/u.test(text);
+  const start = small ? driver.selection(editor)?.[0] : null;
+  for (const character of parts) {
     await check();
     const { active, passing } = driver;
     const now =
@@ -181,9 +196,19 @@ async function typeWindowsText(text, driver, check, delay, target) {
       (await foreground(active, check, delay, { expected: target, passing }));
     if (!target || now !== target)
       throw Error("Paused · The target changed. Ask again.");
-    await driver.type(character);
+    if (editor && driver.notepadEditor(target) !== editor)
+      throw Error("Paused · The target changed. Ask again.");
+    if (editor)
+      driver.insertText(editor, character === "\r" ? "\r\n" : character);
+    else await driver.type(character);
     await delay(15);
   }
+  if (start == null || start + text.length >= 65535) return false;
+  await check();
+  if (driver.active() !== target || driver.notepadEditor(target) !== editor)
+    return false;
+  const end = driver.selection(editor);
+  return !!end && end[0] === start + text.length && end[0] === end[1];
 }
 
 // Split text into key events for a Mac, in parts of at most 60 characters. The

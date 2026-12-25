@@ -92,6 +92,8 @@ Some topics have their own document, and this guide links to it instead of repea
 
 ## What happens when you ask for something
 
+For ChatGPT, up to four completed text exchanges stay in memory during the session. Short requests to shorten or translate an answer and “What did we just do?” can use the same thread without another screen image. Desktop tools are blocked on these turns. Edits after ChatGPT typed into an app still require a fresh view. Stop clears the local history.
+
 This is the heart of Opensky. If you understand this part, the rest is detail.
 
 ```mermaid
@@ -246,6 +248,8 @@ Opensky doesn’t have an AI of its own. You choose one, and you can change it w
 With **Connect your own server**, Opensky requests streaming replies. It displays the answer as it arrives and can check a completed desktop tool call as soon as the server reports that the call is finished. Servers that return a complete JSON response still work. An unfinished or rejected tool call cannot send input.
 
 In **Settings → Your AI → Live conversation**, a custom server that supports the OpenAI-compatible Realtime protocol can be used for live interaction. Before the switch turns on, the selected server must confirm text output, 24 kHz audio and the desktop tool, then answer a question about a tiny sample picture. This check works with compatible local and remote servers. The microphone streams while listening, and Opensky sends changed screen pictures up to once a second during speech and a final observation before acting. A failed check keeps the switch off. Switching model or server clears the live setting.
+
+When ChatGPT is selected and speech is processed locally, Opensky can recognize built-in navigation and app launches while ChatGPT connects. The bar says **Transcribing locally…** during recognition. After ChatGPT accepts a request, 60 seconds without reply progress ends the turn. Time spent performing a desktop action or waiting for your review is excluded.
 
 **Follow-up questions.** With an API key, ChatGPT or your own server, Opensky remembers the conversation while the connection is open. With a key or your own server, that’s the last four questions and answers. If you ask in English about something it just said, it can answer from memory without another picture of your screen.
 
@@ -418,6 +422,8 @@ Press <kbd>Ctrl</kbd> + <kbd>Space</kbd> (<kbd>⌃</kbd> <kbd>Space</kbd> on a M
 
 ## Voice
 
+Local transcription corrects standalone “Open NodePad” and “Open note pad” requests before command matching. Dictated text stays literal.
+
 On a Mac and on Windows, voice works as soon as you install Opensky. A speech program called Whisper is inside the app and turns what you say into text on your computer. It’s free and works offline, and your AI only gets the text.
 
 | Who hears you | When |
@@ -527,9 +533,11 @@ Type `open browser https://example.org/` to open a site in its own window. Type 
 
 ## Seeing the screen
 
+On Windows, before and after a desktop frame or close-up, Opensky checks visible, non-minimized window titles locally for common signs of passwords, keys, recovery codes and password managers. A match pauses sharing. Hide the window before continuing. This also checks other displays and covered windows. It cannot detect secrets in ordinary documents, inactive tabs or every brief transition. It does not filter local recordings.
+
 Your AI needs to see the screen to help with it. Opensky takes a picture of the shared screen when you ask for something and another after each batch of steps. Pictures are reduced to at most 1,440 pixels on the longest side.
 
-On ChatGPT, OpenAI Responses, compatible gateways and local vision connections that use desktop tools, the model can request a close-up for a small target. Opensky crops the original pixels before reducing the size. A close-up can reveal finer text and cost another model request. Live video keeps its usual framing.
+For a malformed standalone close-up request, ChatGPT can correct its plan once before any input is sent. On ChatGPT, OpenAI Responses, compatible gateways and local vision connections that use desktop tools, the model can request a close-up for a small target. Opensky crops the original pixels before reducing the size. A close-up can reveal finer text and cost another model request. Live video keeps its usual framing.
 
 On a Mac or Windows with multiple displays, choose **Settings → More → Screen to share until you quit**. For example, put a video editor in the middle of the second screen, select that screen and ask Opensky to press Play while you type on the first. Changing screens ends the current session. Moving your mouse or clicking another app never switches the shared display.
 
@@ -552,6 +560,8 @@ On Windows, the first command after choosing a screen or pressing **Carry on** c
 **Code and tests.** [share.js](app/share.js) picks the screen. The `capture` and `media` functions in [main.js](app/main.js) take the pictures. [map.js](app/controls/map.js) turns button names into a list and leaves out anything that looks private. [platform.js](app/controls/platform.js) reads them through [mac.js](app/controls/mac.js), [windows.js](app/controls/windows.js) or [linux.js](app/controls/linux.js), in a separate [worker](app/controls/worker.js). Tests: [share](test/share.test.js), [control guard](test/control-guard.test.js), [Mac](test/mac-controls.test.js), [Windows](test/windows-controls.test.js) and [Linux](test/linux-controls.test.js) controls.
 
 ## Clicking and typing
+
+ChatGPT checks a fresh picture after launching an app before it can request further input. A single identifiable app launch can wait for a cold start just like a launch followed by another action. After Enter and tab changes Opensky gives the page time to draw. It never repeats input to check delivery. In a recognized Notepad editor, Opensky inserts literal text in runs of up to 24 characters and checks the field before each run. For edits of up to three characters, a matching cursor position in the same editor can confirm an edit too small to see. Only selection offsets are read for this check. It never uses the Enter shortcut for a line break.
 
 On a Mac and on Windows, Opensky has its own blue pointer, so you can see where it’s about to act and keep using your mouse. It appears near the first target, then moves between targets. If it knows the button, it can often press it without a mouse at all. Otherwise it borrows your mouse for a few hundredths of a second, clicks and puts it back.
 
@@ -586,6 +596,8 @@ If the app can say whether a checkbox is ticked, Opensky checks that too. A ring
 The Windows helper that checks where keys go stays ready between requests. **Stop** or quitting Opensky closes it and cancels any pending checks. It also closes after 10 minutes without work.
 
 **Before it types or presses a key**, Opensky checks where the keys would go: the same window, the same box in the same place, and nothing in that box has changed. A video or a clock elsewhere doesn’t matter. If it can’t tell which box has the keyboard, or that box fills most of the window, the whole window has to look the same. If it can’t tell that either, the whole screen does. If you clicked something yourself since Opensky last looked, such as another chat in the same app, the whole window has to look the same too. Keys that only move around, such as Tab and the arrows, skip this picture check.
+
+For ChatGPT on Windows, a model-requested scroll ends the input batch and moves by at most two wheel notches (240 units) to keep some rows in view. The model must inspect the result before asking for more. Local scroll commands are unchanged.
 
 **If the page stays still**, Opensky suggests checking the end of the list or moving the pointer over it. For a field, check the text before typing again. A moving picture is evidence of movement, not proof that a task succeeded. A direct local scroll reports “Scroll sent” without capturing your screen.
 

@@ -19,6 +19,7 @@ const waylandOnly = process.env.OPENSKY_WAYLAND_LOCAL === "1";
 const linux = process.platform === "linux";
 const driver = linux ? require("./linux").linux() : require("./native");
 const { wayland } = driver;
+const { checkedCapture } = require("./screen-privacy");
 if (waylandOnly && !wayland) {
   console.error(
     "OPENSKY_WAYLAND_LOCAL requires a niri or Sway Wayland session.",
@@ -1772,6 +1773,11 @@ const media = (kind, arg) =>
     ? unseen.read(() => takeMedia(kind, arg))
     : takeMedia(kind, arg);
 async function takeMedia(kind, arg) {
+  if (driver.sensitiveWindow && (kind === "frame" || kind === "zoom"))
+    return checkedCapture(driver.sensitiveWindow, () => readMedia(kind, arg));
+  return readMedia(kind, arg);
+}
+async function readMedia(kind, arg) {
   if (!windowOnly.active) return captureMedia(kind, arg);
   if (kind !== "frame" && kind !== "zoom") throw Error(unsupported);
   return windowOnly.read(() => captureMedia(kind, arg));
@@ -1905,7 +1911,7 @@ function programInFront(expected) {
   const app = frontApp();
   return mac
     ? app?.file === expected
-    : app?.id.toLowerCase() === expected.toLowerCase();
+    : app?.id?.toLowerCase() === expected.toLowerCase();
 }
 // A browser link, folder or Store app can be handed off without identifying
 // the receiving app. Don't take a screenshot to confirm a local command.
@@ -1955,7 +1961,7 @@ function doing({ action, text }) {
 // Connections report these steps in English. Anything else is a reply that
 // is still being written.
 const steps = {
-  "Transcribing locally…": "Working",
+  "Transcribing locally…": "Transcribing locally…",
   "Looking…": "Looking at your screen",
   "Thinking…": "Thinking",
   "Thinking locally…": "Thinking",
@@ -2505,7 +2511,7 @@ async function execute(steps, localOnly, resolveStep, checkCapture) {
         },
       });
     else if (a === "type" && process.platform === "win32")
-      await typeWindowsText(
+      hand.editorConfirmed = await typeWindowsText(
         s.text,
         driver,
         async () => {
@@ -2518,6 +2524,9 @@ async function execute(steps, localOnly, resolveStep, checkCapture) {
           return delay(ms);
         },
         target,
+        {
+          notepad: programInFront("notepad.exe") && driver.active() === target,
+        },
       );
     else if (a === "type" && linux && driver.keyboardTarget) {
       // X11 delivers each key to the window focused at that instant. Never

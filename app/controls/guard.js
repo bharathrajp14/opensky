@@ -1020,10 +1020,13 @@ class Guard {
     // A selected tab can sit still above the previous document for several
     // frames. Use the full bounded wait before sharing the new document.
     const switchingTab =
-      looking &&
-      step.action === "click" &&
-      target?.control?.role === "tab" &&
-      target.control.state === false;
+      (looking &&
+        step.action === "press" &&
+        /^(?:enter|primary\+t|ctrl\+(?:shift\+)?tab)$/i.test(step.text)) ||
+      (looking &&
+        step.action === "click" &&
+        target?.control?.role === "tab" &&
+        target.control.state === false);
     const turned = () => !this.patchMatches(earlier, frame, { action: "wait" });
     let at = null,
       waiting = false;
@@ -1041,7 +1044,7 @@ class Guard {
         hand?.window
           ? [null, hand.window].includes(this.inFront() ?? null)
           : !!before && before.window === at?.window;
-      const patience = following && !hand?.there ? 3000 : 0;
+      const patience = (following || hand?.atApp) && !hand?.there ? 3000 : 0;
       // Its window can be in front before anything is drawn in it. Only that
       // part of the screen tells. A clock elsewhere can change any time.
       const blank = () => {
@@ -1099,6 +1102,14 @@ class Guard {
       }
     }
     signal.throwIfAborted();
+    // A one-letter replacement can fall below the JPEG noise threshold.
+    // Accept only an exact caret advance in the same native Notepad field.
+    if (
+      step.action === "type" &&
+      hand?.editorConfirmed === true &&
+      !elsewhereNow(this.aimed, at)
+    )
+      same = false;
     if (opening && hand?.atApp?.() === false) same = true;
     const captured = performance.now();
     const expected = expectedState(step, target?.control);

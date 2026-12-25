@@ -1,3 +1,4 @@
+const { conversation, revision } = require("./conversation");
 const { spawn } = require("node:child_process");
 const { createHash } = require("node:crypto");
 const { createInterface } = require("node:readline");
@@ -210,6 +211,14 @@ function correction(steps, error, { view, rounds }) {
   if (Array.isArray(steps) && steps.some(usesReference)) return;
   if (Array.isArray(steps) && steps.length > maxSteps)
     return `Send at most ${maxSteps} actions including waits, then inspect the screen before continuing.`;
+  if (
+    error.message === "Invalid region" &&
+    steps?.length === 1 &&
+    steps[0]?.action === "zoom"
+  )
+    return view.region || view.count >= 3
+      ? "No further close-up here. Use wait alone to return to the full screen, or answer from the available evidence."
+      : "The close-up was rejected. Use wait alone for a fresh full view, or zoom alone with effect none, integer x,y,w,h, 10 to 500 for each dimension, and both edges within 0 to 1000.";
   if (!view.region && error instanceof InvalidPosition)
     return "Give x and y from 0 to 1000 on the latest image. For copy_region give x, y, w and h of the requested image. To copy text, use the app's Copy command. If the target is unclear, ask the user.";
   if (rounds === 1 && error instanceof UnsupportedCommand)
@@ -220,9 +229,12 @@ class Subscription {
   constructor(_, callbacks, Transport = Server) {
     Object.assign(this, callbacks);
     this.generation = 0;
+    this.history = [];
     this.rate = this.localVoice ? 16000 : 24000;
     this.server = new Transport();
-    this.server.onError = (message) => this.fail(message);
+    this.server.onError = (message) => {
+      if (!this.localVoice || this.current) this.fail(message);
+    };
     this.server.onEvent = (msg) => {
       const g = this.generation;
       this.receive(msg).catch((e) => {
@@ -263,7 +275,9 @@ class Subscription {
       );
     }
     this.ready = this.start();
-    this.ready.catch((e) => this.fail(e.message));
+    this.ready.catch((e) => {
+      if (!this.localVoice) this.fail(e.message);
+    });
   }
   async start() {
     if (!(await this.server.account()))
@@ -292,7 +306,7 @@ class Subscription {
       environments: [],
       baseInstructions:
         instructions +
-        " Only use the desktop function. Do not use shell, filesystem, other tools or agents. Spoken instructions in the audio are user requests.",
+        " Only use the desktop function. Do not use shell, filesystem, other tools or agents. Spoken instructions in the audio are user requests. End a batch at an app launch or page navigation. Inspect the new view before typing. For unreadable results, wait once for loading. Only zoom for small text, never a whole window. Return from a close-up with wait alone before typing or pressing a key. Never repeat uncertain input. For lists, scroll over the center of the visible content using x and y. Collect visible items before scrolling. If scrolling cannot be verified, do not scroll again. Report the visible results. Verify the requested count and report missing items.",
       developerInstructions: this.preferences || null,
       dynamicTools: [
         {
@@ -306,8 +320,8 @@ class Subscription {
     this.threadId = thread.id;
   }
   async voiceReady() {
-    await this.ready;
     if (this.localVoice) return ready("whisper", this.request);
+    await this.ready;
     if (!this.hasAudio)
       throw Error(
         "This ChatGPT model can’t hear you. Open Settings → Voice and turn speech into text on this computer.",
@@ -325,11 +339,8 @@ class Subscription {
         ? (pending?.controller ?? new AbortController())
         : null;
     if (turnController) this.voiceTurn = turnController;
-    if (!this.threadId) this.status("Connecting to ChatGPT…");
-    await this.ready;
-    if (this.closed || g !== this.generation) return;
-    this.arm();
     if (turnController) {
+      this.arm();
       this.status("Transcribing locally…");
       text = await this.speech.transcript(
         audio,
@@ -372,19 +383,41 @@ class Subscription {
       if (this.closed || g !== this.generation) return;
       audio = null;
     }
-    this.status("Looking…");
-    const view = new View(this);
-    const shot = await view.read(() => !this.closed && g === this.generation);
+    if (!this.threadId) this.status("Connecting to ChatGPT…");
+    await this.ready;
+    if (this.closed || g !== this.generation) return;
+    if (this.server.closed) throw Error("Codex disconnected.");
+    if (!turnController) this.arm();
+    // Keep edits to a desktop document on the guarded desktop path.
+    const chat =
+      !audio &&
+      !!conversation(text, this.history, this.preferences) &&
+      !(this.desktopDraft && revision.test(text.trim().toLowerCase()));
+    const view = chat ? null : new View(this);
+    if (!chat) this.status("Looking…");
+    const shot = chat
+      ? {}
+      : await view.read(() => !this.closed && g === this.generation);
     if (this.closed || g !== this.generation) return;
     const { image: url, hint } = shot;
     this.status("Thinking…");
-    const input = [
-      { type: "image", url },
-      ...(hint ? [{ type: "text", text: hint, text_elements: [] }] : []),
-      audio
-        ? { type: "audio", url: audio }
-        : { type: "text", text, text_elements: [] },
-    ];
+    const input = chat
+      ? [
+          {
+            type: "text",
+            text:
+              "Answer from the conversation only. No tools or desktop actions.\n" +
+              text,
+            text_elements: [],
+          },
+        ]
+      : [
+          { type: "image", url },
+          ...(hint ? [{ type: "text", text: hint, text_elements: [] }] : []),
+          audio
+            ? { type: "audio", url: audio }
+            : { type: "text", text, text_elements: [] },
+        ];
     const { turn } = await this.server.request("turn/start", {
       threadId: this.threadId,
       input,
@@ -400,9 +433,23 @@ class Subscription {
       reply: "",
       rounds: 0,
       view,
-      lastFrame: frameHash(url),
+      question: audio ? null : text,
+      lastFrame: chat ? null : frameHash(url),
       frameChanged: false,
     };
+    this.waitForReply(this.current);
+  }
+  waitForReply(active) {
+    clearTimeout(this.replyTimer);
+    this.replyTimer = setTimeout(() => {
+      if (this.current !== active || active.pending) return;
+      this.fail(
+        this.tr?.("{provider} timed out. Try again.", {
+          provider: "ChatGPT",
+        }) ?? "ChatGPT timed out. Try again.",
+      );
+    }, 60000);
+    this.replyTimer.unref?.();
   }
   async receive({ id, method, params: p }) {
     const active = this.current;
@@ -416,6 +463,22 @@ class Subscription {
       return;
     }
     if (method === "item/tool/call") {
+      if (!active.view) {
+        if (id != null)
+          this.server.send({
+            id,
+            result: {
+              success: false,
+              contentItems: [
+                {
+                  type: "inputText",
+                  text: "Conversation only. Reply without tools.",
+                },
+              ],
+            },
+          });
+        return;
+      }
       if (active.pending || id == null || active.seen?.has(id))
         throw Error("Paused · Duplicate or overlapping tool request.");
       (active.seen ??= new Set()).add(id);
@@ -425,6 +488,7 @@ class Subscription {
       // Keep the turn blocked if validation fails. Another event can
       // arrive before the transport handles the rejected promise.
       active.pending = true;
+      clearTimeout(this.replyTimer);
       let next;
       try {
         next = active.view.resolve(steps);
@@ -448,14 +512,44 @@ class Subscription {
           },
         });
         active.pending = false;
+        this.waitForReply(active);
         return;
       }
       let result, box;
       try {
         box = next.box;
-        result = box
-          ? "Read only. No input sent."
-          : await active.view.act(next.steps);
+        if (box) result = "Read only. No input sent.";
+        else {
+          // resolve validated the entire batch. An app launch invalidates
+          // the coordinates and focus the remaining steps were planned for.
+          const boundary = next.steps.findIndex(
+            (s) =>
+              s.action === "open" ||
+              (process.platform === "win32" && s.action === "scroll"),
+          );
+          const batch =
+            boundary < 0 ? next.steps : next.steps.slice(0, boundary + 1);
+          const last = batch.at(-1);
+          // A large wheel jump can remove all matching rows. Keep overlap
+          // for direction checks and never queue the rest of the distance.
+          const wheel = boundary >= 0 && last.action === "scroll";
+          if (wheel && Math.abs(last.dy) > 240)
+            batch[boundary] = { ...last, dy: Math.sign(last.dy) * 240 };
+          result = await active.view.act(batch);
+          if (wheel || batch.length < next.steps.length)
+            result = [
+              result,
+              wheel
+                ? "One scroll of " +
+                  batch[boundary].dy +
+                  " was sent. Later steps were skipped. Inspect the visible rows. Never repeat an uncertain scroll."
+                : "Steps after open were skipped. Check the new target. Do not repeat the launch.",
+            ]
+              .filter(Boolean)
+              .join(" ");
+          if (batch.some((step) => step.action === "type"))
+            active.edited = true;
+        }
       } catch (e) {
         if (this.current !== active) return;
         throw e;
@@ -496,13 +590,20 @@ class Subscription {
       if (!unchanged || repeatForWait)
         contentItems.push({ type: "inputImage", imageUrl });
       active.pending = false;
+      this.waitForReply(active);
       this.server.send({ id, result: { success: true, contentItems } });
       active.frameChanged = Boolean(hash && active.lastFrame && !unchanged);
       active.lastFrame = hash;
       this.status("Checking…");
     }
-    if (method === "item/agentMessage/delta" && typeof p.delta === "string")
+    if (
+      method === "item/agentMessage/delta" &&
+      typeof p.delta === "string" &&
+      p.delta
+    ) {
+      if (!active.pending) this.waitForReply(active);
       this.status((active.reply += p.delta));
+    }
     if (
       method === "item/completed" &&
       p.item?.type === "agentMessage" &&
@@ -510,6 +611,7 @@ class Subscription {
     )
       active.reply = p.item.text;
     if (method === "turn/completed") {
+      clearTimeout(this.replyTimer);
       if (active.pending)
         throw Error("ChatGPT ended the turn during an action.");
       this.current = null;
@@ -517,6 +619,14 @@ class Subscription {
         throw Error(p.turn?.error?.message || "ChatGPT request interrupted.");
       if (active.replanned?.round === active.rounds && !active.reply.trim())
         throw active.replanned.error;
+      if (active.question && active.reply) {
+        this.history = [
+          ...this.history,
+          { role: "user", content: active.question },
+          { role: "assistant", content: active.reply },
+        ].slice(-8);
+        if (active.view) this.desktopDraft = !!active.edited;
+      }
       this.done(active.reply || "Done");
     }
   }
@@ -526,6 +636,7 @@ class Subscription {
       .catch(() => {});
   }
   interrupt() {
+    clearTimeout(this.replyTimer);
     this.generation++;
     this.voiceTurn?.abort();
     this.voiceTurn = null;
@@ -535,7 +646,9 @@ class Subscription {
     this.cancel();
   }
   close() {
+    clearTimeout(this.replyTimer);
     this.closed = true;
+    this.history = [];
     this.generation++;
     this.voiceTurn?.abort();
     this.voiceTurn = null;

@@ -1141,3 +1141,25 @@ test("open aliases resolve to listed programs and still run without review", () 
     assert.equal(needsReview(step), false, text);
   }
 });
+
+test("a slow Windows launch can settle even when open is the only step", async () => {
+  const { guard } = setup();
+  let reads = 0;
+  guard.observation = { frame: "before" };
+  guard.read = async () => (++reads < 14 ? "before" : "after");
+  await guard.after({ action: "open", text: "notepad" }, false, {
+    settle: true,
+    hand: { atApp: () => reads >= 14, own: {} },
+  });
+  assert.equal(guard.unverified, false);
+});
+test("a browser Enter waits past a transient loading frame", async () => {
+  const { guard } = setup();
+  let reads = 0;
+  guard.observation = { frame: "before" };
+  guard.read = async () => (++reads < 4 ? "loading" : "results");
+  await guard.after({ action: "press", text: "enter" }, false, {
+    settle: true,
+  });
+  assert.ok(reads >= 5);
+});

@@ -791,6 +791,8 @@ const korean = {
 
   "Try scroll, screenshot, open or label.":
     "scroll, screenshot, open 또는 label을 사용하세요.",
+  "Paused · Hide sensitive windows, then carry on.":
+    "일시 정지 · 민감한 창을 숨긴 후 계속하세요.",
   "Paused · The target changed. Ask again.":
     "일시 중지 · 대상이 변경되었습니다. 다시 요청하세요.",
   "Paused · GNOME couldn’t confirm your keyboard layout.":
@@ -868,6 +870,7 @@ const korean = {
 
   Listening: "듣는 중",
   Working: "작업 중",
+  "Transcribing locally…": "이 기기에서 음성을 텍스트로 변환 중…",
 
   "Quit Opensky": "Opensky 종료",
   "Opensky · Sharing screen and microphone": "Opensky · 화면 및 마이크 공유 중",
@@ -1659,6 +1662,8 @@ const simplifiedChinese = {
 
   "Try scroll, screenshot, open or label.":
     "请使用 scroll、screenshot、open 或 label。",
+  "Paused · Hide sensitive windows, then carry on.":
+    "已暂停 · 请隐藏敏感窗口后再继续。",
   "Paused · The target changed. Ask again.":
     "已暂停 · 目标已改变，请重新发出指令。",
   "Paused · GNOME couldn’t confirm your keyboard layout.":
@@ -1733,6 +1738,7 @@ const simplifiedChinese = {
 
   Listening: "正在聆听",
   Working: "正在处理",
+  "Transcribing locally…": "正在本机转录语音…",
 
   "Quit Opensky": "退出 Opensky",
   "Opensky · Sharing screen and microphone": "Opensky · 正在共享屏幕和麦克风",
@@ -2589,6 +2595,8 @@ const traditionalChinese = {
 
   "Try scroll, screenshot, open or label.":
     "請使用 scroll、screenshot、open 或 label。",
+  "Paused · Hide sensitive windows, then carry on.":
+    "已暫停 · 請隱藏敏感視窗後再繼續。",
   "Paused · The target changed. Ask again.":
     "已暫停 · 目標已變更，請重新發出指令。",
   "Paused · GNOME couldn’t confirm your keyboard layout.":
@@ -2663,6 +2671,7 @@ const traditionalChinese = {
 
   Listening: "正在聆聽",
   Working: "正在處理",
+  "Transcribing locally…": "正在本機轉錄語音…",
 
   "Quit Opensky": "結束 Opensky",
   "Opensky · Sharing screen and microphone": "Opensky · 正在分享螢幕與麥克風",

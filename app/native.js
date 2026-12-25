@@ -135,6 +135,11 @@ function windows() {
   const active = lib.func("void *GetForegroundWindow()");
   const focus = lib.func("int SetForegroundWindow(void *)");
   const classOf = lib.func("int GetClassNameW(void *, void *, int)");
+  const threadInfo = lib.func("int GetGUIThreadInfo(uint32_t, void *)");
+  const ancestor = lib.func("void *GetAncestor(void *, uint32_t)");
+  const edit = lib.func(
+    "intptr_t SendMessageTimeoutW(void *, uint32_t, uintptr_t, const void *, uint32_t, uint32_t, void *)",
+  );
   const keyboard = windowsKeyboard(lib.func("int16_t GetAsyncKeyState(int)"));
   const held = countPresses(keyboard);
   const strokes = countStrokes(held);
@@ -163,8 +168,49 @@ function windows() {
     if (!send(1, b, 40)) throw Error("Windows blocked input to this window.");
   }
   return {
+    sensitiveWindow: require("./screen-privacy").windowsPrivacy(lib),
     active,
     focus,
+    notepadEditor(target) {
+      // GUITHREADINFO for the foreground thread on 64-bit Windows.
+      const info = Buffer.alloc(72);
+      info.writeUInt32LE(info.length);
+      if (!threadInfo(0, info) || info.readBigUInt64LE(8) !== target)
+        return null;
+      const field = info.readBigUInt64LE(16);
+      if (!field || ancestor(field, 2) !== target) return null;
+      const name = Buffer.alloc(128);
+      const n = classOf(field, name, 64);
+      return /^(?:Edit|RichEditD2DPT|RichEditD2D|RichEdit50W)$/i.test(
+        name.toString("utf16le", 0, n * 2),
+      )
+        ? field
+        : null;
+    },
+    selection(field) {
+      // EM_GETSEL returns two 16-bit offsets, or -1 for longer ranges.
+      // Never retrieve the document text.
+      const result = Buffer.alloc(8);
+      if (!edit(field, 0xb0, 0, null, 0x22, 150, result)) return null;
+      const range = result.readUInt32LE();
+      return range === 0xffffffff ? null : [range & 0xffff, range >>> 16];
+    },
+    insertText(field, text) {
+      // EM_REPLACESEL sends a literal string to this editor only.
+      // A delayed or failed call is never retried as a keyboard event.
+      if (
+        !edit(
+          field,
+          0xc2,
+          1,
+          Buffer.from(text + "\0", "utf16le"),
+          0x22,
+          300,
+          null,
+        )
+      )
+        throw Error("Paused · The target changed. Ask again.");
+    },
     // The taskbar has the keyboard for a moment while it moves between apps.
     passing(window) {
       const name = Buffer.alloc(64);

@@ -146,6 +146,12 @@ function spoken(input) {
 }
 function cleanTranscript(input, language) {
   const line = input.trim();
+  // Only correct a complete local voice command, never dictated contents.
+  if (
+    /^open\s+(?:the\s+)?no(?:de|te)\s*pad(?:\s+app)?[.!?。]*$/i.test(line) &&
+    !/^open notepad[.!?。]*$/i.test(line)
+  )
+    return "Open Notepad";
   // Sentence punctuation belongs to a dictated field. Keep typed commands
   // outside this conversion, including explicit Tamil entered by hand.
   if (language === "ta-Latn") {
